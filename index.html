@@ -369,8 +369,8 @@ const viewer = (() => {
           vec3 fc = uCol * fb * 0.9 + mix(uCol, vec3(1.0), 0.85) * (1.0 - smoothstep(0.0, 0.7, rm)) * fb + uCol * pow(1.0 - smoothstep(0.0, 2.6, length(vUv)), 2.0) * 0.45;
           fc *= 1.3; gl_FragColor = vec4(fc * vA, clamp(max(fc.r, max(fc.g, fc.b)), 0.0, 1.0) * vA); return; }
         float bl = vG; vec2 p = vUv;
-        float ea = min(1.9, bl), ex = max(abs(p.x) - (bl - ea), 0.0) / ea;                      // the ends are long stretched curves (an ellipse longer than it is wide), not round caps
-        float er = length(vec2(ex, p.y)), body = 1.0 - smoothstep(0.88, 1.0, er), tube = 1.0 - 0.35 * smoothstep(0.2, 1.0, abs(p.y));
+        float ea = min(1.5, bl), ex = max(abs(p.x) - (bl - ea), 0.0) / ea;                      // the ends are stretched curves, but less curved than a true ellipse (a superellipse: flatter sides, tighter corners)
+        float er = pow(pow(ex, 2.8) + pow(abs(p.y), 2.8), 1.0 / 2.8), body = 1.0 - smoothstep(0.88, 1.0, er), tube = 1.0 - 0.35 * smoothstep(0.2, 1.0, abs(p.y));
         float rear = smoothstep(bl, -bl, p.x);                                       // 0 at the front, 1 at the rear
         float rc = length(p - vec2(-0.55 * bl, 0.0));                                // the highlight: a glow in the rear half of the shot, centred across it (seen from above with the shot flying up, that is the lower part), no hard edge
         float core = pow(1.0 - smoothstep(0.0, 1.8, rc), 2.0), bloom = pow(1.0 - smoothstep(0.0, 4.4, rc), 2.0) * 1.0;   // a big soft glow, no visible outline
@@ -464,8 +464,8 @@ const viewer = (() => {
         const hh = Math.max(.6 * d, 0.8 * WID * Math.pow(zf, 1.5) * sl * pxu * 1.6);   // half-height of the body: thin for a small shot, thick for a big one
         const nx = -uy, ny = ux, bl = Math.max(1, l / 2 / hh + 1);                       // seen end-on the body shortens to a round dot                       // body half-length in half-heights
         const C = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2, (A[2] + B[2]) / 2], al = sh[i + 6];
-        const quad = (off, unit, x0, x1, y0, y1, a, g) => { for (const [x, y] of [[x0, y0], [x1, y0], [x1, y1], [x0, y0], [x1, y1], [x0, y1]])
-          V.push(C[0] + (ux * (off + x * unit)) * 2 / w + nx * y * unit * 2 / w, C[1] + (uy * (off + x * unit)) * 2 / h + ny * y * unit * 2 / h, x, y, a, C[2] + dz * (off + x * unit), g); };
+        const quad = (off, unit, x0, x1, y0, y1, a, g, ty = 1) => { for (const [x, y] of [[x0, y0], [x1, y0], [x1, y1], [x0, y0], [x1, y1], [x0, y1]])
+          V.push(C[0] + (ux * (off + x * unit)) * 2 / w + nx * y * unit * ty * 2 / w, C[1] + (uy * (off + x * unit)) * 2 / h + ny * y * unit * ty * 2 / h, x, y, a, C[2] + dz * (off + x * unit), g); };
         const dz = (A[2] - B[2]) / l;                                                      // depth changes along the shot, so a hull can hide just part of it
         const R = (l / 2 + hh) * 1.9 / hh;
         quad(0, hh, -R, R, -R, R, -al, 0);                                                 // halo (no edge)
@@ -477,7 +477,7 @@ const viewer = (() => {
         for (let k = 0; k < n; k++) {
           const sz = fh * Math.pow(.82, k) * (.85 + .3 * hashf(seed * 31 + k * 5)), asp = hashf(seed * 17 + k) < .5 ? 1 : 1.7 + .7 * hashf(seed * 19 + k);   // a piece is either a small round dot or a slightly longer one
           back += (sz * asp + fh * (-.25 + .12 * k + .5 * hashf(seed * 53 + k * 3))) * (1 + life * spd(k)) * (k ? 1 : .6);   // gaps may be negative: pieces can overlap
-          quad(-back, sz, -asp - 1.6, asp + 1.6, -3.2 + (hashf(seed * 7 + k) - .5) * .7, 3.2 + (hashf(seed * 7 + k) - .5) * .7, al * Math.pow(.78, k), -asp);
+          quad(-back, sz, -asp - 1.6, asp + 1.6, -3.2 + (hashf(seed * 7 + k) - .5) * .7, 3.2 + (hashf(seed * 7 + k) - .5) * .7, al * Math.pow(.78, k), -asp, .55 + 1.1 * hashf(seed * 23 + k * 7));   // each piece has its own thickness
           back += sz * asp;
         }
       }

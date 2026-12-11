@@ -21,6 +21,7 @@
     <a href="https://starblast.fandom.com" target="_blank" rel="noopener">Starblast Wiki</a> (community-edited, CC BY-SA)
     and can differ from the game. Unofficial fan project, not affiliated with Starblast.io.</p>
 </div>
+<div id="tip" class="tip" hidden role="tooltip"></div>
 <button type="button" id="fab" class="fab" hidden></button>
 <script>
 const $ = id => document.getElementById(id);
@@ -36,6 +37,7 @@ const save = () => { try { localStorage.setItem(STORE, JSON.stringify({ set, cls
 // A mod without an upgrade tree only has the table.
 const hasTree = st => st.ships.some(x => x.to.length);
 const eview = () => hasTree(curSet()) ? view : 'table';
+const pic = (s, cls_) => s.img ? `<img class="${cls_}" src="${esc(data.imageHost + s.img)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()">` : '';
 const curSet = () => data.sets.find(s => s.id === set) || data.sets[0];
 const cur = () => curSet().ships;
 const id = s => s.set + ':' + s.id;
@@ -67,7 +69,7 @@ function renderTable() {
   $('ships').tBodies[0].innerHTML = list.length ? list.map(s => {
     const on = chosen.includes(id(s)), full = !on && chosen.length >= 4;
     return `<tr class="${on ? 'sel' : ''}"><td class="c-pick"><input type="checkbox" data-id="${esc(id(s))}" ${on ? 'checked' : ''} ${full ? 'disabled' : ''} aria-label="Compare ${esc(s.name)}"></td>
-      <td class="c-name"><a href="${esc(s.link)}" target="_blank" rel="noopener" title="Open on the wiki">${esc(s.name)}</a>${s.designer ? ` <span class="dim">by ${esc(s.designer)}</span>` : ''}</td>
+      <td class="c-name"><span class="who">${pic(s, 'thumb') || '<span class="thumb ph"></span>'}<span class="nm"><a href="${esc(s.link)}" target="_blank" rel="noopener" title="Open on the wiki">${esc(s.name)}</a>${s.designer ? ` <span class="dim">by ${esc(s.designer)}</span>` : ''}</span></span></td>
       <td class="r dim">${s.tier || '–'}</td>
       ${COLS.map(([k]) => { const [a, b] = s.stats[k]; return `<td class="r ${b === best[k] ? 'top' : ''}">${a === b ? b : `<span class="dim">${a} →</span> ${b}`}</td>`; }).join('')}</tr>`;
   }).join('') : `<tr><td colspan="${COLS.length + 3}" class="empty">No ships match.</td></tr>`;
@@ -80,7 +82,7 @@ function renderCompare() {
   if (!ships.length) return;
   const scale = {};
   for (const [k] of COLS) scale[k] = Math.max(...ships.map(s => s.stats[k][1]), 1);   // bars are relative to the ships being compared
-  box.innerHTML = `<div class="chips">${ships.map((s, i) => `<span class="chip"><i style="background:${PICK[i]}"></i>${esc(s.name)} <span class="dim">T${s.tier}${s.set === 'mcst' ? ' MCST' : ''}</span>
+  box.innerHTML = `<div class="chips">${ships.map((s, i) => `<span class="chip"><i style="background:${PICK[i]}"></i>${pic(s, 'chipimg')}${esc(s.name)} <span class="dim">T${s.tier}${s.set === 'mcst' ? ' MCST' : ''}</span>
       <button type="button" data-rm="${esc(id(s))}" aria-label="Remove ${esc(s.name)}">×</button></span>`).join('')}<button type="button" class="clear" id="clear">Clear</button></div>
     <div class="cmp">${COLS.map(([k, l]) => `<div class="row"><div class="lab">${l}</div><div class="bars">${ships.map((s, i) => { const [a, b] = s.stats[k];
       return `<div class="bar2"><span class="fill" style="width:${(b / scale[k] * 100).toFixed(1)}%;background:${PICK[i]}"><span class="base" style="width:${b ? (a / b * 100).toFixed(1) : 0}%"></span></span><span class="num">${a === b ? b : `${a} → ${b}`}</span></div>`; }).join('')}</div></div>`).join('')}</div>`;
@@ -139,7 +141,7 @@ function renderTree() {
     <svg width="${W}" height="${H}" aria-hidden="true">${edges.map(e => `<path d="${path(e)}" data-a="${esc(e[0])}" data-b="${esc(e[1])}"/>`).join('')}</svg>
     ${ships.map(s => { const p = at.get(s.id);
       return `<button type="button" class="node" data-id="${esc(s.id)}" style="left:${p.x}px;top:${p.y}px;width:${NW}px;height:${NH}px"
-        title="${esc(s.name)} · tier ${s.tier}${s.designer ? ' · ' + esc(s.designer) : ''}&#10;Shield ${stat(s, 'shield')} · Energy ${stat(s, 'energy')}&#10;Speed ${stat(s, 'speed')} · Turning ${stat(s, 'turning')} · Mass ${s.stats.mass[1]}">${esc(s.name)}</button>`; }).join('')}
+        aria-label="${esc(s.name)}, tier ${s.tier}">${esc(s.name)}</button>`; }).join('')}
   </div>`;
   const left = inSet.length - ships.length;
   $('treeHint').textContent = 'Hover a ship to trace its upgrade paths. Click it to add it to the comparison.' + (left ? ` ${left} ship${left === 1 ? ' has' : 's have'} no known upgrade path and only appear${left === 1 ? 's' : ''} in the table.` : '');
@@ -168,10 +170,24 @@ function syncTree() {
     n.setAttribute('aria-pressed', String(i >= 0));
   });
 }
-$('tree').onmouseover = e => { const n = e.target.closest('.node'); trace(n ? n.dataset.id : null); };
-$('tree').onmouseleave = () => trace(null);
-$('tree').onfocusin = e => { const n = e.target.closest('.node'); if (n) trace(n.dataset.id); };
-$('tree').onfocusout = () => trace(null);
+// Preview card next to the hovered ship: picture, tier, designer and the main stats.
+const tip = $('tip');
+function showTip(n) {
+  const s = lay && lay.byId.get(n.dataset.id); if (!s) return hideTip();
+  tip.innerHTML = `${pic(s, 'tipimg')}<div class="tn">${esc(s.name)}</div><div class="ts">${s.tier ? 'Tier ' + s.tier : 'No tier'}${s.designer ? ' · ' + esc(s.designer) : ''}</div>
+    <div class="tstats">${COLS.map(([k, l]) => `<span>${l}</span><b>${stat(s, k)}</b>`).join('')}</div>`;
+  tip.hidden = false;
+  const r = n.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+  let x = r.right + 10; if (x + w > innerWidth - 8) x = r.left - w - 10; if (x < 8) x = Math.max(8, Math.min(innerWidth - w - 8, r.left));
+  let y = r.top + r.height / 2 - h / 2; y = Math.max(8, Math.min(innerHeight - h - 8, y));
+  tip.style.left = x + 'px'; tip.style.top = y + 'px';
+}
+function hideTip() { tip.hidden = true; }
+$('tree').onmouseover = e => { const n = e.target.closest('.node'); trace(n ? n.dataset.id : null); n ? showTip(n) : hideTip(); };
+$('tree').onmouseleave = () => { trace(null); hideTip(); };
+$('tree').onfocusin = e => { const n = e.target.closest('.node'); if (n) { trace(n.dataset.id); showTip(n); } };
+$('tree').onfocusout = () => { trace(null); hideTip(); };
+window.addEventListener('scroll', hideTip, { passive: true });
 $('tree').onclick = e => { const n = e.target.closest('.node'); if (!n) return; const k = set + ':' + n.dataset.id;
   chosen = chosen.includes(k) ? chosen.filter(x => x !== k) : [...chosen, k].slice(-4); syncPicks(); syncTree(); renderCompare(); };
 

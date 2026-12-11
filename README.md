@@ -40,7 +40,7 @@ A static site on GitHub Pages. No server to run.
   darker part of each bar is the base value, the rest is what upgrades add.
 - A **Sector Index** button in the header (and a link in the footer) opens the sister site, the [Starblast Sector Index](https://4330cfheliochrome.github.io/starblast-sector-index/)
   (which sectors are open right now, with history).
-- The 3D and code view is easy to find: a labelled **3D </>** button on every table row and a **3D** badge on every tree node.
+- The 3D and code view appears when you select a ship: a selection bar shows **3D · Code** per selected ship, and the selected table row's cube button lights up. Double-click a tree node to open it directly.
 - Long explanations sit behind (i) buttons and stay closed until pressed: one next to the Tree / Table tabs (how to use the page and where
   the data comes from), one on the "Stats only" note of a set without code, and one in the ship dialog (where the code comes from).
 - Made for phones, tablets and desktops: on phones the first visit opens the table and the tree uses compact text nodes with a

@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { range, plain, parseInfobox, toShip } = require('../parse');
+const { range, plain, parseInfobox, toShip, scriptShips, shipFromScript } = require('../parse');
 
 const page = `{{SameName|X}}
 {{Ship-Infobox
@@ -87,4 +87,24 @@ test('toShip skips pages with a missing stat', () => {
 test('MCST suffix is removed from the title when the infobox has no name', () => {
   const s = toShip('A-Speedster (MCST)', page.replace('|name=Advanced-Fighter\n', ''), 'mcst');
   assert.equal(s.name, 'A-Speedster');
+});
+
+const script = `var map = 'x';
+var Fly_101 = '{"name":"Fly","level":1,"specs":{"shield":{"capacity":[75,100],"reload":[2,3]},"generator":{"capacity":[40,60],"reload":[10,15]},"ship":{"mass":60,"speed":[125,145],"rotation":[110,130],"acceleration":[100,120]}},"typespec":{"name":"Fly"}}';
+a.Other = '{"name":"Other","level":2,"designer":"Me","specs":{"shield":{"capacity":[1,2],"reload":[1,2]}}}';
+var text = 'not a ship';`;
+
+test('scriptShips finds the ship strings whatever the variable is called', () => {
+  const l = scriptShips(script);
+  assert.deepEqual(l.map(s => s.name), ['Fly', 'Other']);
+});
+
+test('shipFromScript reads the stats from the specs, and skips ships that lack some', () => {
+  const [fly, other] = scriptShips(script);
+  const s = shipFromScript(fly, 'mod', 'https://example.com');
+  assert.equal(s.tier, 1);
+  assert.deepEqual(s.stats.shield, [75, 100]);
+  assert.deepEqual(s.stats.mass, [60, 60]);
+  assert.equal(s.link, 'https://example.com');
+  assert.equal(shipFromScript(other, 'mod', ''), null);
 });

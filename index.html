@@ -373,7 +373,7 @@ const viewer = (() => {
         float er = length(vec2(ex, p.y)), body = 1.0 - smoothstep(0.88, 1.0, er), tube = 1.0 - 0.35 * smoothstep(0.2, 1.0, abs(p.y));
         float rear = smoothstep(bl, -bl, p.x);                                       // 0 at the front, 1 at the rear
         float rc = length(p - vec2(-0.55 * bl, 0.0));                                // the highlight: a glow in the rear half of the shot, centred across it (seen from above with the shot flying up, that is the lower part), no hard edge
-        float core = pow(1.0 - smoothstep(0.0, 1.0, rc), 1.6), bloom = pow(1.0 - smoothstep(0.0, 3.2, rc), 2.0) * 1.1;
+        float core = pow(1.0 - smoothstep(0.0, 1.8, rc), 2.0), bloom = pow(1.0 - smoothstep(0.0, 4.4, rc), 2.0) * 1.0;   // a big soft glow, no visible outline
         vec3 c = (uCol * (0.4 + 0.5 * tube) * (0.85 + 0.25 * rear) * body + vec3(1.0) * core + uCol * bloom * 0.8) * 1.3;   // body dimmer than the white core, so the core reads as a highlight
         float a = clamp(max(c.r, max(c.g, c.b)), 0.0, 1.0) * vA; gl_FragColor = vec4(c * vA, a); }`);
   }
@@ -469,13 +469,13 @@ const viewer = (() => {
         const dz = (A[2] - B[2]) / l;                                                      // depth changes along the shot, so a hull can hide just part of it
         const R = (l / 2 + hh) * 1.9 / hh;
         quad(0, hh, -R, R, -R, R, -al, 0);                                                 // halo (no edge)
-        quad(0, hh, -bl - 1, bl + 1.2, -3.4, 3.4, al, bl);                                 // body, core and bloom
+        quad(0, hh, -bl - 5, bl + 5, -5, 5, al, bl);                                 // body, core and bloom
         // trailing fragments: 2-4 irregular pieces, each its own size and gap; they stay the same size whatever the shot size, and start behind the glow
         let back = l / 2 + Math.max(hh * .6, hh * 1.5 - l * .1) + fh * .25, n = 2 + Math.floor(seed * 3);
         // pieces shed behind the shot: each smaller and fainter than the one before, a little off the line, and they trail further as the shot ages
         const spd = k => .25 + .9 * hashf(seed * 11 + k * 13);                           // every piece drifts back at its own speed, so the gaps change as the shot ages
         for (let k = 0; k < n; k++) {
-          const sz = fh * Math.pow(.82, k) * (.85 + .3 * hashf(seed * 31 + k * 5)), asp = 1 + 2.6 * Math.pow(hashf(seed * 17 + k), 1.5);   // pieces differ a lot in length
+          const sz = fh * Math.pow(.82, k) * (.85 + .3 * hashf(seed * 31 + k * 5)), asp = hashf(seed * 17 + k) < .5 ? 1 : 1.7 + .7 * hashf(seed * 19 + k);   // a piece is either a small round dot or a slightly longer one
           back += (sz * asp + fh * (-.25 + .12 * k + .5 * hashf(seed * 53 + k * 3))) * (1 + life * spd(k)) * (k ? 1 : .6);   // gaps may be negative: pieces can overlap
           quad(-back, sz, -asp - 1.6, asp + 1.6, -3.2 + (hashf(seed * 7 + k) - .5) * .7, 3.2 + (hashf(seed * 7 + k) - .5) * .7, al * Math.pow(.78, k), -asp);
           back += sz * asp;

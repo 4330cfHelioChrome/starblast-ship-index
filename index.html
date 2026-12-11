@@ -140,20 +140,61 @@ async function editorCode(name) {
   // same conversion as the Ship Mod Export code converter: the ship as CoffeeScript, starting with "return"
   return 'return ' + js2coffee.build('model=' + JSON5.stringify(ship)).code;
 }
-const canCode = s => s.set === 'vanilla';
+// Sets that have a script in the Starblast Mods Archive (bhpsngum.github.io/starblast/mods/): the archive entry name for each.
+const ARCHIVE_MODS = { mcst: 'Multi-Class Ship Tree', nautic: 'Nautic Series', useries: 'U-Series', alien: 'Alien Intrusion', ctf: 'Capture The Flag',
+  dtm: 'Destroy the Mothership', sdc: 'Starblast Dueling Championship', escalation: 'Escalation', racing: 'Starblast Racing' };
+const ARCHIVE_URL = 'https://bhpsngum.github.io/starblast/mods/modsinfo.json';
+const canCode = s => s.set === 'vanilla' || !!ARCHIVE_MODS[s.set];
 const codeBtn = s => `<button type="button" class="codebtn" data-code="${esc(s.id)}" data-set="${esc(s.set)}" title="Ship editor code" aria-label="Ship editor code for ${esc(s.name)}">&lt;/&gt;</button>`;
+const squash = n => String(n).toLowerCase().replace(/[^a-z0-9]/g, '');
+let archive = null; const scriptCache = {};
+async function archiveMod(setId) {          // the archive entry and the raw URL of its script (GitHub file links only)
+  if (!archive) { const r = await fetch(ARCHIVE_URL); if (!r.ok) throw new Error('the mods archive answered HTTP ' + r.status); archive = await r.json(); }
+  const mod = archive.find(m => m.name === ARCHIVE_MODS[setId]);
+  if (!mod) throw new Error('the mod is not in the archive list any more');
+  const m = /^https:\/\/github\.com\/([^/]+)\/([^/]+)\/blob\/(.+)$/.exec(mod.link.url || '');
+  if (!m) throw new Error('the archive links this mod to a page, not to a script file');
+  return { mod, raw: `https://raw.githubusercontent.com/${m[1]}/${m[2]}/${m[3]}` };
+}
+async function modShip(setId, name) {      // ship export code -> ship editor code, from the mod's script
+  const { mod, raw } = await archiveMod(setId);
+  if (!scriptCache[raw]) {
+    const r = await fetch(raw); if (!r.ok) throw new Error('GitHub answered HTTP ' + r.status + ' for the script');
+    const text = await r.text(), ships = new Map();
+    // modding scripts keep each ship as a JSON string:  var Name_101 = '{"name":"Name",...}';
+    for (const m of text.matchAll(/=\s*'(\{"name":[\s\S]*?\})'\s*[;,\n]/g)) { try { const o = JSON.parse(m[1]); if (o && o.name && !ships.has(squash(o.name))) ships.set(squash(o.name), o); } catch (e) {} }
+    if (!ships.size) throw new Error('no ships found in the script (its format may have changed)');
+    scriptCache[raw] = ships;
+  }
+  const ship = scriptCache[raw].get(squash(name));
+  if (!ship) return null;
+  await Promise.all([loadScript('vendor/json5.min.js'), loadScript('vendor/js2coffee.js')]);
+  const o = { ...ship }; delete o.typespec;
+  return { code: 'return ' + js2coffee.build('model=' + JSON5.stringify(o)).code, mod, raw };
+}
 const dlg = $('codeDlg');
 async function openCode(setId, shipId) {
   const s = data.sets.flatMap(x => x.ships).find(x => x.set === setId && x.id === shipId); if (!s) return;
   $('codeTitle').textContent = s.name + ' · ship editor code';
-  $('codeNote').innerHTML = 'Read live from the <a href="https://starblast.io/shipeditor/" target="_blank" rel="noopener">Starblast ship editor</a>. Paste it into the editor\'s code pane, or save it as a .txt file and use Load ship. The model belongs to Neuronality.';
+  $('codeNote').textContent = 'Loading from the original source…';
   $('codeText').value = ''; $('codeStatus').textContent = 'Loading…'; $('codeCopy').disabled = true;
   if (!dlg.open) dlg.showModal();
+  const how = 'Paste it into the ship editor\'s code pane, or save it as a .txt file and use Load ship.';
   try {
-    const code = await editorCode(s.name);
-    if (code == null) { $('codeStatus').textContent = 'This ship is not in the editor\'s ship list.'; return; }
+    let code, src;
+    if (setId === 'vanilla') {
+      code = await editorCode(s.name);
+      src = 'Read live from the <a href="https://starblast.io/shipeditor/" target="_blank" rel="noopener">Starblast ship editor</a>. The model belongs to Neuronality.';
+    } else {
+      const r = await modShip(setId, s.name);
+      code = r && r.code;
+      if (r) { const by = (r.mod.author || []).map(a => (a.name || [])[0]).filter(n => n && !n.startsWith('(')).join(', ');
+        src = `Read live from the <a href="${esc(r.raw)}" target="_blank" rel="noopener">${esc(r.mod.name)} script</a> in the <a href="https://bhpsngum.github.io/starblast/mods/" target="_blank" rel="noopener">Starblast Mods Archive</a>${by ? ' (by ' + esc(by) + ')' : ''}. The ship belongs to its author.`; }
+    }
+    if (code == null) { $('codeNote').textContent = ''; $('codeStatus').textContent = 'This ship was not found in ' + (setId === 'vanilla' ? 'the editor\'s ship list.' : 'the mod\'s script.'); return; }
+    $('codeNote').innerHTML = src + ' ' + how;
     $('codeText').value = code; $('codeStatus').textContent = code.split('\n').length + ' lines'; $('codeCopy').disabled = false;
-  } catch (e) { $('codeStatus').textContent = 'Could not load: ' + e.message; }
+  } catch (e) { $('codeNote').textContent = ''; $('codeStatus').textContent = 'Could not load: ' + e.message; }
 }
 $('codeCopy').onclick = async () => {
   const t = $('codeText'); t.select();

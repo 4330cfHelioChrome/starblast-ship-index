@@ -9,6 +9,7 @@
   </nav>
   <div class="bar">
     <div class="opts" id="sets" role="group" aria-label="Ship set"></div>
+    <select id="moreSel" class="more-select" aria-label="More mods"></select>
     <select id="setSel" class="set-select" aria-label="Ship set"></select>
     <div class="opts" id="classes" role="group" aria-label="MCST class"></div>
     <div class="opts" id="tiers" role="group" aria-label="Tier"></div>
@@ -62,7 +63,11 @@ const val = (s, k) => k === 'name' ? s.name : k === 'tier' ? s.tier : s.stats[k]
 function renderBar() {
   const btn = s => `<button data-s="${s.id}" class="${s.id === set ? 'active' : ''}" aria-pressed="${s.id === set}">${esc(s.name)}</button>`;
   const withTree = data.sets.filter(hasTree), flat = data.sets.filter(s => !hasTree(s));
-  $('sets').innerHTML = withTree.map(btn).join('') + (flat.length ? '<span class="sep" aria-hidden="true"></span>' + flat.map(btn).join('') : '');
+  $('sets').innerHTML = withTree.map(btn).join('');
+  const more = $('moreSel');
+  more.hidden = !flat.length;
+  more.innerHTML = `<option value="">More mods…</option>` + flat.map(x => `<option value="${x.id}" ${x.id === set ? 'selected' : ''}>${esc(x.name)} (${x.ships.length})</option>`).join('');
+  more.classList.toggle('active', flat.some(x => x.id === set));
   $('setSel').innerHTML = data.sets.map(s => `<option value="${s.id}" ${s.id === set ? 'selected' : ''}>${esc(s.name)}</option>`).join('');
   const cs = curSet().classes || [];
   $('classes').hidden = eview() !== 'tree' || !cs.length;
@@ -151,18 +156,17 @@ async function editorCode(name) {
   return { ship, code: 'return ' + js2coffee.build('model=' + JSON5.stringify(ship)).code };
 }
 // Sets that have a script in the Starblast Mods Archive (bhpsngum.github.io/starblast/mods/): the archive entry name for each.
-const ARCHIVE_MODS = { mcst: 'Multi-Class Ship Tree', nautic: 'Nautic Series', useries: 'U-Series', alien: 'Alien Intrusion', ctf: 'Capture The Flag',
-  dtm: 'Destroy the Mothership', sdc: 'Starblast Dueling Championship', escalation: 'Escalation', racing: 'Starblast Racing' };
+const archiveOf = setId => ((data && data.sets.find(x => x.id === setId)) || {}).archive;   // each set names its Mods Archive entry
 const ARCHIVE_URL = 'https://bhpsngum.github.io/starblast/mods/modsinfo.json';
-const canCode = s => s.set === 'vanilla' || !!ARCHIVE_MODS[s.set];
+const canCode = s => s.set === 'vanilla' || !!archiveOf(s.set);
 const codeBtn = s => `<button type="button" class="codebtn" data-code="${esc(s.id)}" data-set="${esc(s.set)}" title="Ship editor code" aria-label="Ship editor code for ${esc(s.name)}">&lt;/&gt;</button>`;
 const squash = n => String(n).toLowerCase().replace(/[^a-z0-9]/g, '');
 let archive = null; const scriptCache = {};
 async function archiveMod(setId) {          // the archive entry and the raw URL of its script (GitHub file links only)
   if (!archive) { const r = await fetch(ARCHIVE_URL); if (!r.ok) throw new Error('the mods archive answered HTTP ' + r.status); archive = await r.json(); }
-  const mod = archive.find(m => m.name === ARCHIVE_MODS[setId]);
+  const mod = archive.find(m => m.name === archiveOf(setId));
   if (!mod) throw new Error('the mod is not in the archive list any more');
-  const m = /^https:\/\/github\.com\/([^/]+)\/([^/]+)\/blob\/(.+)$/.exec(mod.link.url || '');
+  const m = /^https:\/\/github\.com\/([^/]+)\/([^/]+)\/(?:blob|tree)\/(.+)$/.exec(mod.link.url || '');
   if (!m) throw new Error('the archive links this mod to a page, not to a script file');
   return { mod, raw: `https://raw.githubusercontent.com/${m[1]}/${m[2]}/${m[3]}` };
 }
@@ -476,6 +480,7 @@ function render() {
 
 $('fab').onclick = () => { if (chosen.length >= 2) $('compare').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 $('sets').onclick = e => { const b = e.target.closest('button'); if (!b) return; set = b.dataset.s; tier = 0; cls = (curSet().classes || [])[0] || ''; save(); render(); };
+$('moreSel').onchange = e => { if (!e.target.value) return; set = e.target.value; tier = 0; cls = ''; save(); render(); };
 $('setSel').onchange = e => { set = e.target.value; tier = 0; cls = (curSet().classes || [])[0] || ''; save(); render(); };
 $('classes').onclick = e => { const b = e.target.closest('button'); if (!b) return; cls = b.dataset.c; save(); render(); };
 $('views').onclick = e => { const b = e.target.closest('button'); if (!b) return; view = b.dataset.v; save(); render(); };

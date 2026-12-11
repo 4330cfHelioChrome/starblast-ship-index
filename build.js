@@ -15,6 +15,9 @@ const SETS = [
     trees: [{ page: 'Ships', start: '== Vanilla Starblast ships ==' }] },
   { id: 'mcst', name: 'MCST', category: 'MCST (Multi-Class Ship Tree) ships', min: 150,
     trees: ['Fighter', 'Heavy', 'Speedster', 'Support'].map(c => ({ page: `MCST ${c} Class`, cls: c })) },
+  { id: 'nautic', name: 'Nautic Series', category: 'Nautic Series ships', min: 25, trees: [{ page: 'Nautic Series' }] },
+  { id: 'useries', name: 'U-Series', category: 'U-Series ships', min: 20, trees: [{ page: 'U-Series' }] },
+  { id: 'alien', name: 'Alien Intrusion', category: 'Alien Intrusion ships', min: 30, trees: [{ page: "Goldman's Aerospace Alien Intrusion" }] },
 ];
 
 async function api(params) {
@@ -42,13 +45,19 @@ async function members(category) {
   return out;
 }
 
+// Page texts by final title. Titles that are redirects (e.g. Berserk -> Berserker) are followed, and `redirects`
+// maps the old title to the real one so upgrade links to either name end up on the same ship.
 async function wikitexts(titles) {
-  const out = {};
+  const out = {}, redirects = {};
   for (let i = 0; i < titles.length; i += 25) {
-    const r = await api({ action: 'query', prop: 'revisions', rvprop: 'content', rvslots: 'main', titles: titles.slice(i, i + 25).join('|') });
+    const r = await api({ action: 'query', prop: 'revisions', rvprop: 'content', rvslots: 'main', redirects: '1', titles: titles.slice(i, i + 25).join('|') });
+    for (const x of [...(r.query.normalized || []), ...(r.query.redirects || [])]) redirects[x.from] = x.to;
     for (const p of Object.values(r.query.pages)) if (p.revisions) out[p.title] = p.revisions[0].slots.main['*'];
   }
-  return out;
+  // a chain such as A -> B -> C resolves to C
+  const final = t => { let n = 0; while (redirects[t] && n++ < 5) t = redirects[t]; return t; };
+  for (const k of Object.keys(redirects)) redirects[k] = final(k);
+  return { texts: out, redirects };
 }
 
 function copyDir(from, to) {
@@ -73,20 +82,24 @@ async function main() {
   const sets = [];
   for (const set of SETS) {
     const members_ = await members(set.category);
-    const treeTexts = await wikitexts(set.trees.map(t => t.page));
+    const { texts: treeTexts } = await wikitexts(set.trees.map(t => t.page));
     const edgesBy = {}, clsBy = {};            // title -> targets / classes
-    const named = new Set();
+    const rawEdges = [];
     for (const t of set.trees) {
       const e = upgradeEdges(section(treeTexts[t.page] || '', t.start));
       if (!Object.keys(e).length) throw new Error(`${set.name}: no upgrade table found on "${t.page}"`);
-      for (const [from, to] of Object.entries(e)) {
-        edgesBy[from] = [...new Set([...(edgesBy[from] || []), ...to])];
-        named.add(from); to.forEach(x => named.add(x));
-        if (t.cls) for (const x of [from, ...to]) (clsBy[x] = clsBy[x] || new Set()).add(t.cls);
-      }
+      rawEdges.push([t, e]);
     }
-    const titles = [...new Set([...members_, ...named])];
-    const texts = await wikitexts(titles);
+    const named = new Set(members_);
+    for (const [, e] of rawEdges) for (const [from, to] of Object.entries(e)) { named.add(from); to.forEach(x => named.add(x)); }
+    const { texts, redirects } = await wikitexts([...named]);
+    const real = t => redirects[t] || t;
+    for (const [t, e] of rawEdges) for (const [from, to] of Object.entries(e)) {
+      const f = real(from), targets = to.map(real);
+      edgesBy[f] = [...new Set([...(edgesBy[f] || []), ...targets])];
+      if (t.cls) for (const x of [f, ...targets]) (clsBy[x] = clsBy[x] || new Set()).add(t.cls);
+    }
+    const titles = [...new Set([...named].map(real))];
     const ships = [], skipped = [];
     for (const t of titles) {
       const s = texts[t] && toShip(t, texts[t], set.id);

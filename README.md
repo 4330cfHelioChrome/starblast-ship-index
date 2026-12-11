@@ -12,7 +12,8 @@ A static site on GitHub Pages. No server to run.
   four classes (Fighter, Heavy, Speedster, Support).
 - **Table view**: sort by any column, filter by tier. The best value in each column of the current list is
   highlighted.
-- Two ship sets: **Vanilla** and **MCST** (Multi-Class Ship Tree). Search by name or designer.
+- Five ship sets: **Vanilla**, **MCST** (Multi-Class Ship Tree), **Nautic Series**, **U-Series** and **Alien Intrusion**.
+  Search by name or designer.
 - Stats are shown as base → fully upgraded (shield, shield regen, energy, energy regen, turning, acceleration,
   speed; mass is fixed).
 - Select up to four ships (click them in the tree, or tick them in the table) and compare them side by side. The
@@ -30,7 +31,7 @@ page of the two categories, and the upgrade tables for the tree. The browser nev
 - `parse.js` – turns a page's wikitext into numbers (`base/max` pairs, single values).
 - `tree.js` – reads the "Upgrades To" tables (the Ships page for Vanilla, the four class pages for MCST). Cells
   shared between rows (`rowspan`) are filled in first, then columns are picked by their header names.
-- `build.js` – fetches both categories and the tree pages, writes `dist/` (page, `ships.json`, fonts). It fails if too few ships
+- `build.js` – fetches each set's category and its tree pages, writes `dist/` (page, `ships.json`, fonts). It fails if too few ships
   parse, so a broken wiki edit or API change leaves the previous deploy online instead of replacing it with a
   half-empty site. Pages with a missing stat are skipped and listed in the build log.
 - `.github/workflows/pages.yml` – runs the tests and the build on every push, weekly, and on demand. The weekly
@@ -52,10 +53,10 @@ Fork the repository, then in Settings → Pages set Source to **GitHub Actions**
 
 ## Limits
 
-- Only Vanilla and MCST ships for now. Other sets (U-Series, Nautic Series, Racing...) can be added to `SETS`
-  in `build.js` once their pages are checked.
-- Stats and upgrade paths are whatever the wiki says at build time. Vanilla paths check out (every ship leads to
-  the next tier); some MCST paths are missing or odd because the class pages are edited by hand, so the tree
+- Five sets for now. Others (Racing, Battle Royale, CTF, DTM...) can be added to `SETS` in `build.js` once their
+  pages are checked.
+- Stats and upgrade paths are whatever the wiki says at build time. Vanilla, Nautic Series and U-Series paths check out (every
+  ship leads to the next tier, links only go up one tier); some MCST paths are missing or odd because the class pages are edited by hand, so the tree
   only draws links between adjacent tiers.
 - Fonts: IBM Plex Sans (SIL Open Font License), served from `vendor/fonts`.
 

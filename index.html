@@ -279,7 +279,7 @@ const viewer = (() => {
   // Look taken from the wiki's ship pictures: a shot is a small bright pill (white core, ship-colour edge, about a seventh of the ship long)
   // inside a round, faint halo of the ship colour (laser type 2, as on the Pulse-Fighter, is still one shot). It leaves the gun fast and slows down (drag), so its distance after
   // `age` seconds is v0 * (1 - e^(-DRAG * age)) / DRAG. Speed is in ship lengths per second.
-  const LIFE = 1.1, LEN = .09, WID = .02, SPEEDK = 1.4, DRAG = 1.8, BOOST = 1.8;
+  const LIFE = 1.1, LEN = .12, WID = .02, SPEEDK = 1.4, DRAG = 1.8, BOOST = 1.8;
   function shots(t) {                                    // -> segments [x1,y1,z1, x2,y2,z2, alpha, size] in scene axes (head first); size grows with damage
     const out = []; if (!firing || !model || !model.guns || !model.bounds) return out;
     const sl = Math.max(.05, model.bounds.hi[0] - model.bounds.lo[0]);
@@ -346,18 +346,23 @@ const viewer = (() => {
         float core = along < 0.25 ? smoothstep(0.0, 0.25, along) : pow(max(0.0, 1.0 - (along - 0.25) / 0.75), 2.2);
         float a = core * (1.0 - across * across) * 0.85 * uFlick.y * step(vUv.y, uFlick.x);
         gl_FragColor = vec4(uFlame * a, a); }`);
-    bprog = compile(`attribute vec2 aClip; attribute vec2 aUv; attribute float aA; attribute float aZ; varying vec2 vUv; varying float vA;
-      void main() { vUv = aUv; vA = aA; gl_Position = vec4(aClip, aZ, 1.0); }`,
-      `precision mediump float; varying vec2 vUv; varying float vA; uniform vec3 uCol;
+    // A shot, drawn in units of its own half-height (vUv: x along the flight, y across; vG: half-length of the body). As in the wiki's
+    // pictures it is a flat rounded body of dim ship colour, a bright white core with a soft bloom near its rear, and a small dot that
+    // follows behind. The round halo is a separate quad (alpha sent negative) with no edge.
+    bprog = compile(`attribute vec2 aClip; attribute vec2 aUv; attribute float aA; attribute float aZ; attribute float aG; varying vec2 vUv; varying float vA; varying float vG;
+      void main() { vUv = aUv; vA = aA; vG = aG; gl_Position = vec4(aClip, aZ, 1.0); }`,
+      `precision mediump float; varying vec2 vUv; varying float vA; varying float vG; uniform vec3 uCol;
       void main() {
-        if (vA < 0.0) {                                                           // the round halo round a shot (alpha is sent negative)
-          float r = length(vUv); if (r > 1.0) discard;
-          float a = (0.20 * (1.0 - r * r) + 0.09 * smoothstep(0.7, 0.95, r) * (1.0 - smoothstep(0.95, 1.0, r))) * -vA;
-          gl_FragColor = vec4(uCol * a, a); return; }
-        float d = length(vUv);                                                    // a rounded bar: bright core, soft glow if (d > 1.0) discard;
-        float core = 1.0 - smoothstep(0.35, 0.7, d), glow = (1.0 - d) * 0.45;
-        vec3 c = mix(uCol, vec3(1.0), core * 0.75);
-        float a = (core + glow) * vA; gl_FragColor = vec4(c * a, a); }`);
+        if (vA < 0.0) { float r = length(vUv); if (r > 1.0) discard; float f = 1.0 - r * r; float a = 0.3 * f * -vA; gl_FragColor = vec4(uCol * a, a); return; }
+        float bl = vG; vec2 p = vUv;
+        vec2 q = abs(p) - vec2(bl - 0.6, 0.4); float sdf = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.6;
+        float body = 1.0 - smoothstep(-0.1, 0.1, sdf);
+        float rear = smoothstep(bl, -bl, p.x);                                       // 0 at the front, 1 at the rear
+        float rc = length(p - vec2(-0.4 * bl, 0.0));
+        float core = 1.0 - smoothstep(0.9, 1.5, rc), bloom = pow(1.0 - smoothstep(0.0, 3.4, rc), 2.0) * 0.55;
+        float rd = length(p - vec2(-bl - 2.3, 0.0)), dotv = (1.0 - smoothstep(0.25, 0.5, rd)) * 0.9 + (1.0 - smoothstep(0.0, 1.5, rd)) * 0.18;
+        vec3 c = uCol * (0.55 + 0.35 * rear) * body * 0.8 + mix(uCol, vec3(1.0), 0.9) * core + uCol * bloom + mix(uCol, vec3(1.0), 0.6) * dotv;
+        float a = clamp(max(c.r, max(c.g, c.b)), 0.0, 1.0) * vA; gl_FragColor = vec4(c * vA, a); }`);
   }
   let atlasTex = null;
   function upload() {
@@ -441,24 +446,22 @@ const viewer = (() => {
       for (let i = 0; i < sh.length; i += 8) {
         const A = px(sh.slice(i, i + 3)), B = px(sh.slice(i + 3, i + 6)), zf = sh[i + 7];
         let ux = (A[0] - B[0]) * w / 2, uy = (A[1] - B[1]) * h / 2; const l = Math.hypot(ux, uy) || 1; ux /= l; uy /= l;
-        const half = Math.max(3.2 * d * Math.sqrt(zf), WID * zf * sl * Math.min(w, h) * 0.5 / radius * zoom * 1.6);
-        const ex = ux * half, ey = uy * half, nx = -uy * half, ny = ux * half;     // pixel offsets: along the bar (round caps) and across it
-        // three strips: end cap at the head, the body, end cap at the tail; v is the distance beyond the bar's end (0 on the body)
-        const at = (P, s1, sx, u, v) => V.push(P[0] + (s1 * ex + sx * nx) * 2 / w, P[1] + (s1 * ey + sx * ny) * 2 / h, u, v, sh[i + 6], P[2]);
-        for (const [P, out] of [[A, 1], [B, -1]]) {
-          for (const [s1, sx, v] of [[out, -1, 1], [out, 1, 1], [0, 1, 0], [out, -1, 1], [0, 1, 0], [0, -1, 0]]) at(P, s1, sx, sx, v);
-        }
-        for (const [P, sx] of [[A, -1], [A, 1], [B, 1], [A, -1], [B, 1], [B, -1]]) at(P, 0, sx, sx, 0);
-        const C = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2, (A[2] + B[2]) / 2], R = (Math.hypot((A[0] - B[0]) * w / 2, (A[1] - B[1]) * h / 2) / 2 + half) * 1.9;
-        for (const [cx2, cy2] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) V.push(C[0] + cx2 * R * 2 / w, C[1] + cy2 * R * 2 / h, cx2, cy2, -sh[i + 6], C[2]);
+        const hh = 0.8 * Math.max(3.2 * d * Math.sqrt(zf), WID * zf * sl * Math.min(w, h) * 0.5 / radius * zoom * 1.6);   // half-height of the flat body, in pixels
+        const nx = -uy, ny = ux, bl = Math.max(1.8, l / 2 / hh + 1);                                                      // body half-length in half-heights
+        const C = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2, (A[2] + B[2]) / 2], al = sh[i + 6];
+        const quad = (x0, x1, y0, y1, a, g) => { for (const [x, y] of [[x0, y0], [x1, y0], [x1, y1], [x0, y0], [x1, y1], [x0, y1]])
+          V.push(C[0] + (ux * x + nx * y) * hh * 2 / w, C[1] + (uy * x + ny * y) * hh * 2 / h, x, y, a, C[2], g); };
+        const R = (l / 2 + hh) * 1.9 / hh;
+        quad(-R, R, -R, R, -al, 0);                                                                                       // halo (no edge)
+        quad(-bl - 3.6, bl + 1.2, -3.4, 3.4, al, bl);                                                                     // body, core, bloom and the trailing dot
       }
       gl.useProgram(bprog);
       const sc3 = hsv(hue / 360, .6, 1).map(x => x / 255); gl.uniform3f(gl.getUniformLocation(bprog, 'uCol'), sc3[0], sc3[1], sc3[2]);
       gl.bindBuffer(gl.ARRAY_BUFFER, shotBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(V), gl.DYNAMIC_DRAW);
-      const L = ['aClip', 'aUv', 'aA', 'aZ'].map(n => gl.getAttribLocation(bprog, n)), SZ = [2, 2, 1, 1];
-      let off = 0; L.forEach((l, k) => { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, SZ[k], gl.FLOAT, false, 24, off); off += SZ[k] * 4; });
+      const L = ['aClip', 'aUv', 'aA', 'aZ', 'aG'].map(n => gl.getAttribLocation(bprog, n)), SZ = [2, 2, 1, 1, 1];
+      let off = 0; L.forEach((l, k) => { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, SZ[k], gl.FLOAT, false, 28, off); off += SZ[k] * 4; });
       gl.enable(gl.DEPTH_TEST); gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);      // hidden behind the hull, never hiding it
-      gl.drawArrays(gl.TRIANGLES, 0, V.length / 6);
+      gl.drawArrays(gl.TRIANGLES, 0, V.length / 7);
       gl.disable(gl.BLEND); gl.depthMask(true); for (const l of L) gl.disableVertexAttribArray(l);
     }
   }
@@ -482,8 +485,11 @@ const viewer = (() => {
         const hg = ctx.createRadialGradient(mx, my, 0, mx, my, R); hg.addColorStop(0, `rgba(${ACCENT[0]},${ACCENT[1]},${ACCENT[2]},${.22 * sh[i + 6]})`); hg.addColorStop(1, `rgba(${ACCENT[0]},${ACCENT[1]},${ACCENT[2]},0)`);
         ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(mx, my, R, 0, 7); ctx.fill();
         ctx.beginPath(); ctx.moveTo(cx + A[0] * sc, cy - A[1] * sc); ctx.lineTo(cx + B[0] * sc, cy - B[1] * sc);
-        ctx.strokeStyle = `rgba(${ACCENT[0]},${ACCENT[1]},${ACCENT[2]},${.35 * sh[i + 6]})`; ctx.lineWidth = Math.max(5, 7 * d) * Math.sqrt(f); ctx.stroke();
-        ctx.strokeStyle = `rgba(255,255,255,${.85 * sh[i + 6]})`; ctx.lineWidth = Math.max(2, 2.4 * d) * Math.sqrt(f); ctx.stroke();
+        const hh = 0.8 * Math.max(3, 3.5 * d) * Math.sqrt(f), al = sh[i + 6], L = Math.hypot((A[0] - B[0]) * sc, (A[1] - B[1]) * sc) || 1;
+        ctx.strokeStyle = `rgba(${ACCENT[0]},${ACCENT[1]},${ACCENT[2]},${.6 * al})`; ctx.lineWidth = hh * 1.6; ctx.stroke();          // flat body
+        const rx = cx + B[0] * sc, ry = cy - B[1] * sc, ux = (A[0] - B[0]) * sc / L, uy = -(A[1] - B[1]) * sc / L;                  // the rear end and the flight direction on screen
+        ctx.fillStyle = `rgba(255,255,255,${.95 * al})`; ctx.beginPath(); ctx.arc(rx + ux * L * .3, ry + uy * L * .3, hh * 1.4, 0, 7); ctx.fill();   // bright core
+        ctx.fillStyle = `rgba(255,255,255,${.7 * al})`; ctx.beginPath(); ctx.arc(rx - ux * hh * 3, ry - uy * hh * 3, hh * .45, 0, 7); ctx.fill();   // the dot behind
       }
       ctx.lineCap = 'butt'; ctx.globalCompositeOperation = 'source-over';
     };

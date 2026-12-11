@@ -240,7 +240,7 @@ const viewer = (() => {
   const cv = $('modelCv');
   const gl = cv.getContext('webgl', { antialias: true, alpha: true, premultipliedAlpha: false });
   const ctx = gl ? null : cv.getContext('2d');
-  let model = null, yaw = 0, pitch = 0.9, zoom = 1, drag = null, radius = 1, mid = [0, 0, 0], buf = null;
+  let reach = 0, model = null, yaw = 0, pitch = 0.9, zoom = 1, drag = null, radius = 1, mid = [0, 0, 0], buf = null;
   let hue = 190;                                           // the "ship colour": what the colour-based textures follow
   let ACCENT = [88, 178, 196];                             // the same colour as plain RGB, for the 2D fallback
   const mix = (a, b, t) => a.map((x, i) => Math.round(x * (1 - t) + b[i] * t));
@@ -270,6 +270,10 @@ const viewer = (() => {
     const { lo, hi } = m.bounds;
     mid = [(lo[1] + hi[1]) / 2, -(lo[0] + hi[0]) / 2, (lo[2] + hi[2]) / 2];
     radius = Math.max(.01, ...m.vertices.map(v => Math.hypot(...scene(v))));
+    // guns far out from the hull (Starfish: a ring of cannons that fire inwards, through the ship) need the view to include them,
+    // and their shots a longer flight to cross the ship and come out the far side
+    reach = Math.max(0, ...(m.guns || []).map(g => Math.hypot(...scene(g.p))));
+    if (reach > radius * 1.6) radius = Math.min(reach * .8, radius * 6);
   }
 
   /* shots: the ship's cannons fire forever at their own rate and speed. Stateless: the shot number k of a gun left at k * period,
@@ -280,7 +284,7 @@ const viewer = (() => {
   // inside a round, faint halo of the ship colour (laser type 2, as on the Pulse-Fighter, is still one shot). It leaves the gun fast and slows down (drag), so its distance after
   // `age` seconds is v0 * (1 - e^(-DRAG * age)) / DRAG. Speed is in ship lengths per second.
   const SLREF = 2;   // sizes and speeds are in units of a 2-unit ship (Fly), the same for every ship, so a bigger ship has relatively smaller shots
-  const LIFE = 1.1, LEN = .06, WID = .007, SPEEDK = 1.4, DRAG = 1.8, BOOST = 1.8;
+  const LIFE = 1.1, LEN = .1, WID = .012, SPEEDK = 1.4, DRAG = 1.8, BOOST = 1.8;
   function shots(t) {                                    // -> segments [x1,y1,z1, x2,y2,z2, alpha, size, seed] in scene axes (head first); size grows with damage
     const out = []; if (!firing || !model || !model.guns || !model.bounds) return out;
     const sl = SLREF;
@@ -289,8 +293,8 @@ const viewer = (() => {
       const zf = Math.max(.5, Math.min(4.5, Math.sqrt((g.damage[0] + g.damage[1]) / 2 / 12)));   // damage 12 = normal size, 48 = double, capped at 4.5x
       for (let k = Math.floor(tt / T); k * T > tt - LIFE && out.length < 2400; k--) {
         for (let j = 0; j < g.number; j++) {
-          const id = k * 31 + gi * 7 + j, sp = g.speed[0] + (g.speed[1] - g.speed[0]) * hash(k * 31 + j), v = sp / 150 * SPEEDK * sl;
-          const a = Math.PI / 180 * ((hash(id + .5) - .5) * 2 * g.error + (j - (g.number - 1) / 2) * 4), c = Math.cos(a), sn = Math.sin(a);
+          const id = k * 31 + gi * 7 + j, sp = g.speed[0] + (g.speed[1] - g.speed[0]) * hash(k * 31 + j), v = sp / 150 * SPEEDK * sl * Math.max(1, reach * 2.2 / 3.4);
+          const a = Math.PI / 180 * ((hash(id + .5) - .5) * 2 * g.error + (j - (g.number - 1) / 2) * (g.spread && g.number > 1 ? g.spread / (g.number - 1) : 4) * (g.side || 1)), c = Math.cos(a), sn = Math.sin(a);
           const dx = g.d[0] * c - g.d[1] * sn, dy = g.d[0] * sn + g.d[1] * c, age = tt - k * T;
           if (age < 0 || age > LIFE) continue;
           const head = .1 * sl + v * BOOST * (1 - Math.exp(-DRAG * age)) / DRAG, tail = Math.max(0, head - LEN * (1 + (zf - 1) * .3) * sl), fade = age > LIFE * .8 ? (LIFE - age) / (LIFE * .2) : 1;

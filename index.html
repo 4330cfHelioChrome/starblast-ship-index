@@ -25,7 +25,7 @@
     <input type="search" id="search" placeholder="Search" aria-label="Filter ships">
   </div>
   <div class="setnote" id="setNote" hidden><span class="snhead"><b>Stats only</b> · no code or 3D view</span><button type="button" class="info" id="setNoteBtn" aria-expanded="false" aria-controls="setNoteBody" title="Why?" aria-label="Why is there no code or 3D view?"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.5"/><path d="M8 7.2v4"/><circle cx="8" cy="4.7" r=".4" fill="currentColor"/></svg></button><p id="setNoteBody" hidden></p></div>
-  <section id="treeView"><div class="treewrap" id="tree"></div></section>
+  <section id="treeView"><div class="treewrap" id="tree"></div><p class="swipe" id="swipe" hidden>Scroll sideways to see all tiers →</p></section>
   <div class="scroll" id="tableView" hidden><table id="ships"><thead></thead><tbody></tbody></table></div>
   <section id="compare" class="compare" hidden aria-live="polite"></section>
   <p class="foot">Unofficial fan project, not affiliated with Starblast.io. Data can differ from the game.</p>
@@ -68,7 +68,7 @@ const PICK = ['var(--c-america)', 'var(--c-asia)', 'var(--c-europe)', 'var(--c-v
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 let data = null, set = 'vanilla', cls = '', view = 'tree', tier = 0, query = '', key = 'tier', dir = 1, chosen = [];
 const STORE = 'ship-index:v1';
-try { const s = JSON.parse(localStorage.getItem(STORE) || '{}'); set = s.set || set; cls = s.cls || ''; view = s.view === 'table' ? 'table' : 'tree'; tier = s.tier | 0; key = s.key || key; dir = s.dir === -1 ? -1 : 1; } catch (e) {}
+try { const s = JSON.parse(localStorage.getItem(STORE) || '{}'); set = s.set || set; cls = s.cls || ''; view = s.view === 'table' ? 'table' : s.view === 'tree' ? 'tree' : (innerWidth < 640 ? 'table' : 'tree'); tier = s.tier | 0; key = s.key || key; dir = s.dir === -1 ? -1 : 1; } catch (e) {}
 const save = () => { try { localStorage.setItem(STORE, JSON.stringify({ set, cls, view, tier, key, dir })); } catch (e) {} };
 
 // A mod without an upgrade tree only has the table.
@@ -123,7 +123,7 @@ function renderTable() {
 }
 function renderCompare() {
   const box = $('compare');
-  const fab = $('fab'); fab.hidden = chosen.length === 0; fab.textContent = chosen.length < 2 ? `${chosen.length} selected` : `Compare ${chosen.length} ships ↓`;
+  const fab = $('fab'); fab.hidden = chosen.length === 0; document.body.classList.toggle('has-fab', chosen.length > 0); fab.textContent = chosen.length < 2 ? `${chosen.length} selected` : `Compare ${chosen.length} ships ↓`;
   const ships = chosen.map(x => data.sets.flatMap(s => s.ships).find(s => id(s) === x)).filter(Boolean);
   box.hidden = ships.length === 0;
   if (!ships.length) return;
@@ -523,7 +523,7 @@ function renderTree() {
   NW = Math.max(112, Math.min(158, Math.floor((room - PAD * 2 - (n - 1) * GX) / n)));
   // the tallest column decides: trees with long columns (MCST) stay compact, without pictures
   const colMax = Math.max(...Object.values(ships.reduce((m, x) => (m[x.tier] = (m[x.tier] || 0) + 1, m), {})));
-  withPics = colMax <= 14; NH = withPics ? 62 : 30;
+  withPics = colMax <= 14 && innerWidth >= 640 && innerHeight >= 560; NH = withPics ? 62 : 30;   // phones: small text nodes, a short tree
   lay = layoutTree(ships);
   const { at, edges, W, H, tiers, byId } = lay;
   const tierX = t => PAD + tiers.indexOf(t) * (NW + GX);
@@ -540,6 +540,7 @@ function renderTree() {
   $('treeHint').textContent = left ? `In this tree view, ${left} ship${left === 1 ? ' has' : 's have'} no known upgrade path and only appear${left === 1 ? 's' : ''} in the table.` : '';
   $('treeHint').hidden = !left;
   syncTree();
+  const wrap = $('tree'); $('swipe').hidden = wrap.scrollWidth <= wrap.clientWidth + 4;
 }
 // which ships/edges are on the lines through a node (everything it can upgrade to and everything leading to it)
 function lineage(id) {

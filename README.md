@@ -41,6 +41,7 @@ A static site on GitHub Pages. No server to run.
 - A **Sector Index** button in the header (and a link in the footer) opens the sister site, the [Starblast Sector Index](https://4330cfheliochrome.github.io/starblast-sector-index/)
   (which sectors are open right now, with history).
 - The 3D and code view appears when you select a ship: a selection bar shows **3D · Code** per selected ship, and the selected table row's cube button lights up. Double-click a tree node to open it directly.
+- **Fire** (in the 3D view): the ship's cannons shoot at their own rate and speed from the positions the ship code gives, with the damage, rate and speed figures listed under the model. Illustrative only, not the game's exact motion; ships without code have no cannon data.
 - Long explanations sit behind (i) buttons and stay closed until pressed: one next to the Tree / Table tabs (how to use the page and where
   the data comes from), one on the "Stats only" note of a set without code, and one in the ship dialog (where the code comes from).
 - Made for phones, tablets and desktops: on phones the first visit opens the table and the tree uses compact text nodes with a

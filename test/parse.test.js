@@ -108,3 +108,12 @@ test('shipFromScript reads the stats from the specs, and skips ships that lack s
   assert.equal(s.link, 'https://example.com');
   assert.equal(shipFromScript(other, 'mod', ''), null);
 });
+
+test('scriptShips also reads strings split with +, list items, "key: string" and plain JSON objects', () => {
+  const one = '{"name":"%s","level":1,"specs":{"shield":{"capacity":[1,2],"reload":[1,2]}},"typespec":{"name":"%s","specs":{"shield":{}}}}';
+  const f = n => one.replace(/%s/g, n);
+  const split = f('Split').replace('"level":1,', '"level":1,\'+\n\'');
+  const text = `var A = '${f('Alpha')}';\nconst list = [\n  '${f('Beta')}',\n  '${f('Gamma')}'\n];\nconst o = { Delta_1: '${f('Delta')}' };\nvar S = '${split}';\nvar raw = ${f('Epsilon')};`;
+  const names = scriptShips(text).map(s => s.name);
+  assert.deepEqual(names, ['Alpha', 'Beta', 'Gamma', 'Delta', 'Split', 'Epsilon']);
+});

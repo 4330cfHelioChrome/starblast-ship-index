@@ -12,12 +12,14 @@ A static site on GitHub Pages. No server to run.
   four classes (Fighter, Heavy, Speedster, Support).
 - **Table view**: sort by any column, filter by tier. The best value in each column of the current list is
   highlighted.
-- Twenty-three ship sets. With an upgrade tree: **Vanilla**, **MCST** (Multi-Class Ship Tree), **Nautic Series**,
+- Twenty-eight ship sets. With an upgrade tree: **Vanilla**, **MCST** (Multi-Class Ship Tree), **Nautic Series**,
   **U-Series**, **Alien Intrusion** and **KEST**. Without one (ships are picked per match, so only the table is shown):
   **Battle Royale**, **Capture the Flag**, **Destroy the Mothership**, **SDC**, **SRC**, **Racing** (old mod) and
   **Escalation** (old mod); and mods whose ships come straight from their scripts in the Mods Archive: **Starblast O.P**,
   **New-Age**, **Strawberry**, **Barracuda Series**, **Piranha Mod**, **Rumble**, **Mega Rumble**, and three mods kept in repositories (the archive only links the
-  repository, so the script files are named in `build.js`): **Alpha Orionis War** (five seasons), **Starfleet** and **Anarchy**. Without a tree the
+  repository, so the script files are named in `build.js`): **Alpha Orionis War** (five seasons), **Starfleet** and **Anarchy**. Five Pastebin mods are listed with stats only (**H-Series**, **X-Series**, **Cursed Series**, **City Mod**,
+  **Pirate Mod**): the build reads their scripts, but a visitor's browser cannot, so they have no code or 3D view; neither do
+  KEST, Battle Royale and SRC. A note under the set buttons says why. Without a tree the
   sets sit in the "More mods" list. Search by name or designer. On phones all sets are one drop-down list.
 - Ship pictures: thumbnails in the table and in the comparison, and a preview card (picture, tier, designer and all
   stats) when you hover a ship in the tree. The images are loaded from the wiki's image server (Fandom CDN) by the
@@ -85,8 +87,8 @@ triangles with WebGL (no 3D library) and a depth buffer, so surfaces never show 
 colour" panels (textures 31 and 63) in teal. Rings (`tori`) are built too. Cannon positions are shown as white dots. The ship's real materials are not drawn.
 
 Both libraries (json5, js2coffee; MIT) are vendored in `vendor/` and only loaded when a code button is pressed. If a source
-changes its format, the dialog says so instead of showing wrong code. Not covered: KEST and the other Pastebin mods (Pastebin does not allow reading it from another site), Battle Royale and SRC (no
-script file linked), mods whose ships are not in the `'{"name":...}'` string format (Starblast Prototypes, Private Dueling, Arena,
+changes its format, the dialog says so instead of showing wrong code. Code and 3D are not available for KEST and the other Pastebin mods (Pastebin does not allow reading it from another site; their stats are listed), Battle Royale and SRC (no
+script file linked). Not covered at all: mods whose ships are not in the `'{"name":...}'` string format (Starblast Prototypes, Private Dueling, Arena,
 Flintlock) and the ones that only copy vanilla ships (Team Deathmatch).
 
 ## Limits

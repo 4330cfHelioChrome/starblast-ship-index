@@ -119,3 +119,11 @@ test('side guns turn as in the game: angle -60 on the right side fires out to th
     angle: 10, laser: { rate: 2, speed: [190, 190], damage: [80, 80] } } } });
   assert.ok(h.guns[0].p[1] < 0 && h.guns[0].d[1] < 0);            // game: x -1.25 with angle 10: left of the ship, firing outwards
 });
+
+test('several shots per gun: laser.angle is the fan, centred on the body direction', () => {
+  const m = build({ bodies: { g: { offset: { x: 0, y: 0, z: 0 }, position: { x: [0, 0], y: [-3, 5], z: [0, 0] }, width: [0, 5], height: [0, 5],
+    laser: { rate: 1, speed: [170, 190], damage: [20, 25], number: 3, angle: 240 } } } });
+  assert.equal(m.guns.length, 1);
+  assert.equal(m.guns[0].spread, 240); assert.equal(m.guns[0].number, 3);
+  assert.deepEqual(m.guns[0].d, [-1, 0, 0]);                    // the fan is centred on straight ahead
+});

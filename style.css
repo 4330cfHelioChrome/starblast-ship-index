@@ -321,3 +321,6 @@ footer a { color: var(--text); }
 .selclear:hover { color: var(--text); }
 body.has-fab { padding-bottom: 96px; }
 @media (max-width: 640px) { .selbar { bottom: 8px; padding: 8px; } .selview, .selcmp { padding: 10px 12px; } .selname { max-width: 10ch; } }
+
+.gunnote { margin: 6px 0 0; font-size: 12px; }
+.vbtns button[aria-pressed=true] { background: var(--text); color: var(--bg); }

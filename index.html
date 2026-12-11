@@ -545,7 +545,7 @@ function renderTree() {
   NW = Math.max(112, Math.min(158, Math.floor((room - PAD * 2 - (n - 1) * GX) / n)));
   // the tallest column decides: trees with long columns (MCST) stay compact, without pictures
   const colMax = Math.max(...Object.values(ships.reduce((m, x) => (m[x.tier] = (m[x.tier] || 0) + 1, m), {})));
-  withPics = colMax <= 14 && innerWidth >= 640 && innerHeight >= 560; NH = withPics ? 62 : 30;   // phones: small text nodes, a short tree
+  withPics = colMax <= 14 || innerWidth < 640; NH = withPics ? 62 : 30;   // phones always get pictures (the tree scrolls)
   lay = layoutTree(ships);
   const { at, edges, W, H, tiers, byId } = lay;
   const tierX = t => PAD + tiers.indexOf(t) * (NW + GX);

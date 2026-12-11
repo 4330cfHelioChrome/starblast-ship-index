@@ -96,8 +96,9 @@ function syncPicks() {
 }
 
 /* ---- tree view: tiers as columns, upgrade paths as curves ---- */
-let NW = 150;
-const NH = 30, GX = 44, GY = 10, PAD = 16, HEAD = 30;
+let NW = 150, NH = 30;                 // node size; nodes get a picture when the tree is small enough
+const GX = 44, GY = 10, PAD = 16, HEAD = 30;
+let withPics = true;
 function layoutTree(ships) {
   const byId = new Map(ships.map(s => [s.id, s]));
   const kids = new Map(), pars = new Map(), edges = [];
@@ -131,6 +132,9 @@ function renderTree() {
   if (!ships.length) { $('tree').innerHTML = '<p class="empty">No ships.</p>'; lay = null; return; }
   const n = new Set(ships.map(x => x.tier)).size, room = $('tree').clientWidth || 1100;
   NW = Math.max(112, Math.min(158, Math.floor((room - PAD * 2 - (n - 1) * GX) / n)));
+  // the tallest column decides: trees with long columns (MCST) stay compact, without pictures
+  const colMax = Math.max(...Object.values(ships.reduce((m, x) => (m[x.tier] = (m[x.tier] || 0) + 1, m), {})));
+  withPics = colMax <= 14; NH = withPics ? 62 : 30;
   lay = layoutTree(ships);
   const { at, edges, W, H, tiers, byId } = lay;
   const tierX = t => PAD + tiers.indexOf(t) * (NW + GX);
@@ -140,8 +144,8 @@ function renderTree() {
     ${tiers.map(t => `<div class="tlabel" style="left:${tierX(t)}px;width:${NW}px">Tier ${t}</div>`).join('')}
     <svg width="${W}" height="${H}" aria-hidden="true">${edges.map(e => `<path d="${path(e)}" data-a="${esc(e[0])}" data-b="${esc(e[1])}"/>`).join('')}</svg>
     ${ships.map(s => { const p = at.get(s.id);
-      return `<button type="button" class="node" data-id="${esc(s.id)}" style="left:${p.x}px;top:${p.y}px;width:${NW}px;height:${NH}px"
-        aria-label="${esc(s.name)}, tier ${s.tier}">${esc(s.name)}</button>`; }).join('')}
+      return `<button type="button" class="node ${withPics ? 'card' : ''}" data-id="${esc(s.id)}" style="left:${p.x}px;top:${p.y}px;width:${NW}px;height:${NH}px"
+        aria-label="${esc(s.name)}, tier ${s.tier}">${withPics ? (pic(s, 'nimg') || '<span class="nimg ph"></span>') : ''}<span class="nn">${esc(s.name)}</span></button>`; }).join('')}
   </div>`;
   const left = inSet.length - ships.length;
   $('treeHint').textContent = 'Hover a ship to trace its upgrade paths. Click it to add it to the comparison.' + (left ? ` ${left} ship${left === 1 ? ' has' : 's have'} no known upgrade path and only appear${left === 1 ? 's' : ''} in the table.` : '');

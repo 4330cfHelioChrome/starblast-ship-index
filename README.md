@@ -37,6 +37,8 @@ A static site on GitHub Pages. No server to run.
   speed; mass is fixed).
 - Select up to four ships (click them in the tree, or tick them in the table) and compare them side by side. The
   darker part of each bar is the base value, the rest is what upgrades add.
+- Long explanations sit behind (i) buttons and stay closed until pressed: one next to the Tree / Table tabs (how to use the page and where
+  the data comes from), one on the "Stats only" note of a set without code, and one in the ship dialog (where the code comes from).
 - Your last view, set, class, tier and sort order are remembered in the browser.
 
 ## Where the data comes from

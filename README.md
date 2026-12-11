@@ -24,6 +24,9 @@ A static site on GitHub Pages. No server to run.
   your browser; nothing is stored on this site. Vanilla ships come from the ship editor's own page, the ships of
   MCST, Nautic Series, U-Series, Alien Intrusion, Capture the Flag, DTM, SDC, Escalation and Racing from the mod's script
   in the [Starblast Mods Archive](https://bhpsngum.github.io/starblast/mods/). A ship the source does not contain says so.
+- **3D preview**: the same dialog has a 3D model tab. You can drag to rotate, scroll or pinch to zoom, and jump to
+  top, side, front and 3D views. The shape is built the way the ship editor builds it (see below); colours are an
+  approximation because the game's textures are not used.
 - Stats are shown as base → fully upgraded (shield, shield regen, energy, energy regen, turning, acceleration,
   speed; mass is fixed).
 - Select up to four ships (click them in the tree, or tick them in the table) and compare them side by side. The
@@ -70,6 +73,13 @@ and converts it with js2coffee, the same way the Ship Mod Export code converter 
 **Mods**: the archive's `modsinfo.json` lists each mod with a link to its script. For a GitHub file link the page reads the raw
 script (GitHub allows that cross-origin), finds the ship by name among the `'{"name":...}'` ship strings the modding scripts
 keep, drops `typespec` and converts it the same way. Names are matched ignoring case, spaces and punctuation.
+
+**3D preview** (`model.js`): a port of the ship editor's own geometry code. Each body is a ring of `section_segments`
+stretched along its sections (`position`, `width`, `height`, `offset`, `angle`, `vertical`) and mirrored when it is off
+centre; each wing is a strip of segments with a bump, built on both sides; `scale` applies at the end. The page draws the
+triangles with a painter's algorithm on a 2D canvas (no 3D library), lit by a fixed light, in grey with the "ship
+colour" panels (textures 31 and 63) in teal. Cannon positions are shown as white dots. Tori (rings) and the
+ship's real materials are not drawn.
 
 Both libraries (json5, js2coffee; MIT) are vendored in `vendor/` and only loaded when a code button is pressed. If a source
 changes its format, the dialog says so instead of showing wrong code. Not covered: KEST (its script is on Pastebin, which does

@@ -110,5 +110,25 @@
     }
     return cv;
   }
-  return { atlas, tile, canon, TW, TH, COLS, ROWS, TINTED };
+  // The texture chart on the Starblast wiki (File:Ship_Editor_Textures.png) shows the game's own panels. The page reads that picture live
+  // from the wiki and cuts the tiles out of it, so the preview matches the game; nothing is copied into this site. Where the picture is
+  // not available, the drawn tiles above stay. Each group: texture numbers, left, width, and the row boundaries in the chart image.
+  const CHART_URL = 'https://static.wikia.nocookie.net/starblastio_gamepedia_en/images/0/0f/Ship_Editor_Textures.png/revision/latest?cb=20200409210218';
+  const CHART = [
+    { ns: [0, 1, 2, 3, 4, 5], x: 8, w: 514, ys: [102, 170, 238, 307, 375, 441, 509] },
+    { ns: [6, 7, 8, 9, 12, 13, 14, 15, 39, 62], x: 668, w: 514, ys: [102, 170, 238, 306, 376, 445, 518, 592, 665, 754, 834] },
+    { ns: [10, 11, 16, 17, 18, 63], x: 1281, w: 514, ys: [94, 164, 233, 306, 385, 450, 531] },
+    { ns: [42, 43, 48, 49, 50], x: 8, w: 444, ys: [903, 982, 1060, 1138, 1217, 1297] }
+  ];
+  // draws the chart's tiles over an atlas canvas (img: the loaded chart); returns how many tiles were replaced
+  function fromChart(cv, img) {
+    const g = cv.getContext('2d'); let n = 0;
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+    for (const grp of CHART) grp.ns.forEach((t, i) => {
+      const y0 = grp.ys[i] + 2, y1 = grp.ys[i + 1] - 2;                       // skip the thin separator lines
+      g.drawImage(img, grp.x + 3, y0, grp.w - 6, y1 - y0, (t % COLS) * TW, Math.floor(t / COLS) * TH, TW, TH); n++;
+    });
+    return n;
+  }
+  return { atlas, tile, canon, TW, TH, COLS, ROWS, TINTED, CHART, CHART_URL, fromChart };
 });

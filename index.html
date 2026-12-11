@@ -288,10 +288,10 @@ const viewer = (() => {
         gl_FragColor = vec4(col * (0.35 + 0.65 * lit), 1.0); }`);
     fprog = compile(`attribute vec3 aPos; attribute vec2 aUv; uniform mat3 uRot; uniform vec2 uScale; uniform float uDepth; varying vec2 vUv;
       void main() { vec3 p = uRot * aPos; vUv = aUv; gl_Position = vec4(p.x * uScale.x, p.y * uScale.y, -p.z * uDepth, 1.0); }`,
-      `precision mediump float; varying vec2 vUv; uniform vec3 uFlame;
-      void main() { float along = vUv.y, across = abs(vUv.x * 2.0 - 1.0);
+      `precision mediump float; varying vec2 vUv; uniform vec3 uFlame; uniform vec2 uFlick;
+      void main() { float along = min(vUv.y / uFlick.x, 1.0), across = abs(vUv.x * 2.0 - 1.0);
         float core = along < 0.25 ? smoothstep(0.0, 0.25, along) : pow(max(0.0, 1.0 - (along - 0.25) / 0.75), 2.2);
-        float a = core * (1.0 - across * across) * 0.85;
+        float a = core * (1.0 - across * across) * 0.85 * uFlick.y * step(vUv.y, uFlick.x);
         gl_FragColor = vec4(uFlame * a, a); }`);
     pprog = compile(`attribute vec3 aPos; uniform mat3 uRot; uniform vec2 uScale; uniform float uDepth; uniform float uSize;
       void main() { vec3 p = uRot * aPos; gl_Position = vec4(p.x * uScale.x, p.y * uScale.y, -p.z * uDepth - 0.01, 1.0); gl_PointSize = uSize; }`,
@@ -362,6 +362,7 @@ const viewer = (() => {
       gl.uniform2fv(gl.getUniformLocation(fprog, 'uScale'), uScale);
       gl.uniform1f(gl.getUniformLocation(fprog, 'uDepth'), 0.5 / radius);
       const fl = hsv(hue / 360, .45, 1).map(x => x / 255); gl.uniform3f(gl.getUniformLocation(fprog, 'uFlame'), fl[0], fl[1], fl[2]);
+      gl.uniform2f(gl.getUniformLocation(fprog, 'uFlick'), flick(), 0.8 + 0.2 * flick());
       gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE); gl.depthMask(false);
       for (const [name, b, n] of [['aPos', buf.flame, 3], ['aUv', buf.flameUv, 2]]) {
         const loc = gl.getAttribLocation(fprog, name); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, n, gl.FLOAT, false, 0, 0);
@@ -406,7 +407,7 @@ const viewer = (() => {
       const P = q.map(v => tr(scene(v))), X = p => cx + p[0] * sc, Y = p => cy - p[1] * sc;
       const m0 = [(P[0][0] + P[3][0]) / 2, (P[0][1] + P[3][1]) / 2], m1 = [(P[1][0] + P[2][0]) / 2, (P[1][1] + P[2][1]) / 2];
       const g = ctx.createLinearGradient(cx + m0[0] * sc, cy - m0[1] * sc, cx + m1[0] * sc, cy - m1[1] * sc);
-      g.addColorStop(0.25, 'rgba(140,220,245,0.30)'); g.addColorStop(1, 'rgba(140,220,245,0)');
+      const fk = flick(); g.addColorStop(0.25, `rgba(140,220,245,${0.3 * (0.8 + 0.2 * fk)})`); g.addColorStop(Math.max(0.3, fk), 'rgba(140,220,245,0)');
       ctx.beginPath(); ctx.moveTo(X(P[0]), Y(P[0])); for (let k = 1; k < 4; k++) ctx.lineTo(X(P[k]), Y(P[k])); ctx.closePath(); ctx.fillStyle = g; ctx.fill();
     }
     ctx.globalCompositeOperation = 'source-over';
@@ -414,8 +415,23 @@ const viewer = (() => {
     for (const l of model.lasers) { const p = tr(scene(l)); ctx.beginPath(); ctx.arc(cx + p[0] * sc, cy - p[1] * sc, Math.max(3, 3.5 * d), 0, 7); ctx.fill(); ctx.stroke(); }
   }
   const empty = () => {};                                    // nothing to draw: the canvas stays blank
+  // booster flicker: flame length jumps a little many times a second (sum of fast sines + a stepped random kick), 0.7..1 of full length
+  let flickT = 0, flickV = 1;
+  const flick = () => flickV;
+  const tick = t => {
+    const k = Math.floor(t / 45);                                  // new random kick every ~45 ms
+    if (k !== flickT) { flickT = k; flickV = Math.max(0.68, Math.min(1, 0.84 + 0.1 * Math.sin(t * 0.045) + 0.07 * Math.sin(t * 0.113) + (Math.random() - 0.5) * 0.12)); }
+  };
+  let animOn = false;
+  const loop = t => {
+    if (!dlg.open || !model || !(model.flames || []).length) { animOn = false; return; }
+    tick(t); draw(); requestAnimationFrame(loop);
+  };
   const draw = () => { gl ? drawGL() : draw2D(); };
-  const redraw = () => requestAnimationFrame(draw);
+  const redraw = () => {
+    requestAnimationFrame(t => { draw(); });
+    if (!animOn && dlg.open && model && (model.flames || []).length) { animOn = true; requestAnimationFrame(loop); }
+  };
   cv.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY }; cv.setPointerCapture(e.pointerId); });
   cv.addEventListener('pointermove', e => {
     if (!drag) return;

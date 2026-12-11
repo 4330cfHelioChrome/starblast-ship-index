@@ -1,7 +1,7 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><title>Starblast Ship Index</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="images/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css"><script src="model.js"></script></head><body>
+<link rel="stylesheet" href="style.css"><script src="model.js"></script><script src="parse.js"></script></head><body>
 <div class="wrap">
   <header class="mast"><h1><svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 5 26 25 16 20.5 6 25z" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/></svg>Starblast Ship Index</h1><span class="sync" id="meta"></span></header>
   <nav class="tabs" id="views" role="tablist" aria-label="View">
@@ -186,8 +186,8 @@ async function modShip(setId, ship) {      // ship export code -> ship editor co
   if (!scriptCache[raw]) {
     const r = await fetch(raw); if (!r.ok) throw new Error('GitHub answered HTTP ' + r.status + ' for the script');
     const text = await r.text(), ships = new Map();
-    // modding scripts keep each ship as a JSON string:  var Name_101 = '{"name":"Name",...}';
-    for (const m of text.matchAll(/=\s*'(\{"name":[\s\S]*?\})'\s*[;,\n]/g)) { try { const o = JSON.parse(m[1]); if (o && o.name && !ships.has(squash(o.name))) ships.set(squash(o.name), o); } catch (e) {} }
+    // the same reader the build uses: quoted JSON strings (also split with +), list items, "key: 'string'", plain JSON objects
+    for (const o of ShipParse.scriptShips(text)) if (!ships.has(squash(o.name))) ships.set(squash(o.name), o);
     if (!ships.size) throw new Error('no ships found in the script (its format may have changed)');
     scriptCache[raw] = ships;
   }

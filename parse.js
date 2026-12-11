@@ -2,18 +2,17 @@
 // Every ship page has a {{Ship-Infobox ...}} block with "base/max" pairs, e.g. shieldc=200/350, or a single
 // value for fixed stats (tier 7 ships and mass).
 
+// First number in the text: "7 ([[U-Series]] Team mode)" -> 7, "1,200" -> 1200
 const num = s => {
-  const t = String(s ?? '').trim();
-  if (!t) return null;
-  if (!/\d/.test(t)) return null;
-  const n = Number(t.replace(/[^0-9.\-]/g, ''));
-  return Number.isFinite(n) ? n : null;
+  const m = /-?\d+(?:\.\d+)?/.exec(String(s ?? '').replace(/(\d),(\d{3})/g, '$1$2'));
+  return m ? Number(m[0]) : null;
 };
 
 // "200/350" -> [200, 350]; "400" -> [400, 400]; anything unreadable -> null
 function range(v) {
   if (v == null) return null;
-  const parts = String(v).split('/').map(num);
+  // pages that list a stat per mod put the first mod on the first line; only that line is read
+  const parts = String(v).split('\n')[0].split('/').map(num);
   if (!parts.length || parts.some(p => p == null)) return null;
   return [parts[0], parts[parts.length - 1]];
 }

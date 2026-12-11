@@ -1,0 +1,61 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { build, texAt } = require('../model');
+
+// a small made-up ship: one round body down the middle, one wing pair
+const ship = {
+  name: 'Test', scale: 1,
+  bodies: { main: { section_segments: 8, offset: { x: 0, y: 0, z: 0 }, position: { x: [0, 0, 0], y: [-50, 0, 50], z: [0, 0, 0] },
+    width: [0, 20, 0], height: [0, 10, 0], texture: [4, 63] } },
+  wings: { w: { offset: { x: 10, y: 0, z: 0 }, length: [40, 20], width: [40, 20, 10], angle: [0, 10], position: [0, 10, 20], doubleside: true,
+    bump: { position: 0, size: 10 }, texture: [63] } },
+  lasers: [{ x: 0, y: -50, z: 0 }],
+};
+
+test('a centred body is built once, and its size follows the data', () => {
+  const m = build({ bodies: ship.bodies });
+  assert.equal(m.vertices.length, 3 * 8);
+  assert.equal(m.faces.length, 2 * 8 * 2);
+  assert.ok(Math.abs(m.bounds.lo[0] - -0.5) < 1e-9 && Math.abs(m.bounds.hi[0] - 0.5) < 1e-9, 'length -0.5..0.5');
+  assert.ok(Math.abs(m.bounds.hi[1] - 0.2) < 1e-9, 'half width 0.2');
+});
+
+test('a body with an x offset is mirrored', () => {
+  const b = JSON.parse(JSON.stringify(ship.bodies));
+  b.main.offset.x = 30;
+  const m = build({ bodies: b });
+  assert.equal(m.vertices.length, 2 * 3 * 8);
+  const ys = m.vertices.map(v => v[1]);
+  assert.ok(Math.min(...ys) < -0.3 && Math.max(...ys) > 0.3);
+});
+
+test('wings are built on both sides and are symmetric', () => {
+  const m = build({ wings: ship.wings });
+  const ys = m.vertices.map(v => v[1]);
+  assert.ok(Math.abs(Math.min(...ys) + Math.max(...ys)) < 1e-9, 'symmetric about the middle');
+  assert.ok(m.faces.every(f => f.part === 'wing'));
+  assert.ok(m.faces.length > 0);
+});
+
+test('faces only point at existing vertices', () => {
+  const m = build(ship);
+  for (const f of m.faces) for (const i of f.i) assert.ok(Number.isInteger(i) && i >= 0 && i < m.vertices.length);
+});
+
+test('lasers become points and scale applies', () => {
+  const m = build(Object.assign({}, ship, { scale: 2 }));
+  assert.deepEqual(m.lasers[0].map(x => Math.round(x * 1000) / 1000), [-1, 0, 0]);
+});
+
+test('texture lookup follows the editor: number everywhere, list by section with the last entry repeating', () => {
+  assert.equal(texAt(7, 3), 7);
+  assert.equal(texAt([1, 2], 0), 1);
+  assert.equal(texAt([1, 2], 5), 2);
+  assert.equal(texAt(undefined, 0), 0);
+});
+
+test('broken data gives an empty model instead of an error', () => {
+  const m = build({ bodies: { x: { section_segments: 8, position: { x: [], y: [], z: [] }, width: [], height: [] } }, wings: { y: {} } });
+  assert.equal(m.vertices.length, 0);
+  assert.equal(m.bounds, null);
+});

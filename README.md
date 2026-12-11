@@ -16,6 +16,9 @@ A static site on GitHub Pages. No server to run.
   **U-Series**, **Alien Intrusion** and **KEST**. Without one (ships are picked per match, so only the table is shown):
   **Battle Royale**, **Capture the Flag**, **Destroy the Mothership**, **SDC**, **SRC**, **Racing** (old mod) and
   **Escalation** (old mod). Search by name or designer. On phones the sets are a drop-down list.
+- Ship pictures: thumbnails in the table and in the comparison, and a preview card (picture, tier, designer and all
+  stats) when you hover a ship in the tree. The images are loaded from the wiki's image server (Fandom CDN) by the
+  visitor's browser, not copied into this repository; a ship without a picture simply shows none.
 - Stats are shown as base → fully upgraded (shield, shield regen, energy, energy regen, turning, acceleration,
   speed; mass is fixed).
 - Select up to four ships (click them in the tree, or tick them in the table) and compare them side by side. The
@@ -60,6 +63,7 @@ Fork the repository, then in Settings → Pages set Source to **GitHub Actions**
 - Stats and upgrade paths are whatever the wiki says at build time. Vanilla, Nautic Series and U-Series paths check out (every
   ship leads to the next tier, links only go up one tier); some MCST paths are missing or odd because the class pages are edited by hand, so the tree
   only draws links between adjacent tiers.
+- Ship pictures belong to their uploaders and the game's author; they are hotlinked, not redistributed.
 - Fonts: IBM Plex Sans (SIL Open Font License), served from `vendor/fonts`.
 
 ## Disclaimer

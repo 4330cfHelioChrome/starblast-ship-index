@@ -41,11 +41,27 @@ test('plain strips wiki markup', () => {
   assert.equal(plain("[[User:Someone|Someone]] and [[Other]] ''x''"), 'Someone and Other x');
 });
 
+test('plain keeps the label of an external link', () => {
+  assert.equal(plain('[https://example.com/x Senko]'), 'Senko');
+});
+
 test('parseInfobox finds the fields', () => {
   const f = parseInfobox(page);
   assert.equal(f.shieldc, '200/350');
   assert.equal(f.tier, '6');
   assert.equal(parseInfobox('no infobox here'), null);
+});
+
+test('parseInfobox handles closing braces at the end of the last field', () => {
+  const f = parseInfobox('{{Ship-Infobox\n|name=A\n|tier=5\n|designer=Malefor}}\nThe A is a long text.\n{{Other|x}}\n}}');
+  assert.equal(f.designer, 'Malefor');
+  assert.equal(f.tier, '5');
+});
+
+test('parseInfobox copes with nested templates inside a field', () => {
+  const f = parseInfobox('{{Ship-Infobox\n|name=A\n|designer={{User|Bob}}\n|tier=5\n}}');
+  assert.equal(f.tier, '5');
+  assert.match(f.designer, /Bob/);
 });
 
 test('toShip builds a ship', () => {

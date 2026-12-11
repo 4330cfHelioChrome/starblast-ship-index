@@ -69,6 +69,26 @@ async function wikitexts(titles) {
   return { texts: out, redirects };
 }
 
+// Thumbnails: the file name from each infobox -> a Fandom CDN thumbnail URL (stored without the host to keep the
+// JSON small). Images are decoration, so any failure here only means a ship has no picture.
+const IMG_HOST = 'https://static.wikia.nocookie.net/';
+async function thumbnails(files) {
+  const out = {};
+  const list = [...new Set(files)];
+  for (let i = 0; i < list.length; i += 25) {
+    try {
+      const r = await api({ action: 'query', prop: 'imageinfo', iiprop: 'url', iiurlwidth: '192', titles: list.slice(i, i + 25).map(f => 'File:' + f).join('|') });
+      const back = {};
+      for (const x of [...(r.query.normalized || [])]) back[x.to] = x.from.replace(/^File:/, '');
+      for (const p of Object.values(r.query.pages)) {
+        const u = p.imageinfo && p.imageinfo[0] && p.imageinfo[0].thumburl;
+        if (u && u.startsWith(IMG_HOST)) out[back[p.title] || p.title.replace(/^File:/, '')] = u.slice(IMG_HOST.length);
+      }
+    } catch (e) { console.warn('thumbnails skipped for a batch:', e.message); }
+  }
+  return out;
+}
+
 function copyDir(from, to) {
   fs.mkdirSync(to, { recursive: true });
   for (const e of fs.readdirSync(from, { withFileTypes: true })) {
@@ -127,9 +147,16 @@ async function main() {
     ships.sort((a, b) => a.tier - b.tier || a.name.localeCompare(b.name));
     sets.push({ id: set.id, name: set.name, classes: trees.map(t => t.cls).filter(Boolean), ships });
   }
+  const thumbs = await thumbnails(sets.flatMap(s => s.ships.map(x => x.image)).filter(Boolean));
+  let withImg = 0;
+  for (const set of sets) for (const s of set.ships) {
+    if (s.image && thumbs[s.image]) { s.img = thumbs[s.image]; withImg++; }
+    delete s.image;
+  }
+  console.log(`Thumbnails: ${withImg} of ${sets.reduce((a, s) => a + s.ships.length, 0)} ships`);
   fs.rmSync('dist', { recursive: true, force: true });
   fs.mkdirSync('dist', { recursive: true });
-  fs.writeFileSync('dist/ships.json', JSON.stringify({ updated: new Date().toISOString(), sets }));
+  fs.writeFileSync('dist/ships.json', JSON.stringify({ updated: new Date().toISOString(), imageHost: IMG_HOST, sets }));
   const version = Date.now().toString(36);
   fs.writeFileSync('dist/index.html', fs.readFileSync('index.html', 'utf8').replace('style.css', `style.css?v=${version}`));
   fs.copyFileSync('style.css', 'dist/style.css');

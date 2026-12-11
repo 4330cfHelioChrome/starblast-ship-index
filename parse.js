@@ -18,14 +18,29 @@ function range(v) {
 }
 
 // Remove wiki markup from a text value: [[a|b]] -> b, [[a]] -> a, ''' and '' dropped, templates dropped.
-const plain = s => String(s ?? '').replace(/\{\{[^}]*\}\}/g, '').replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, '$1')
+const plain = s => String(s ?? '').replace(/\{\{[^}]*\}\}/g, '').replace(/\[https?:\/\/\S+\s+([^\]]+)\]/g, '$1').replace(/\[https?:\/\/[^\]\s]+\]/g, '').replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, '$1')
   .replace(/'{2,}/g, '').replace(/<[^>]*>/g, '').trim();
 
-function parseInfobox(wikitext) {
-  const m = /\{\{\s*Ship-Infobox([\s\S]*?)\n\}\}/i.exec(wikitext || '');
+// The text inside {{Ship-Infobox ... }}. The closing braces are found by counting nested templates, because some pages put
+// them at the end of the last field instead of on a line of their own.
+function infoboxBody(wikitext) {
+  const text = String(wikitext || '');
+  const m = /\{\{\s*Ship-Infobox/i.exec(text);
   if (!m) return null;
+  let depth = 0;
+  for (let i = m.index; i < text.length - 1; i++) {
+    const two = text.slice(i, i + 2);
+    if (two === '{{') { depth++; i++; }
+    else if (two === '}}') { depth--; i++; if (depth === 0) return text.slice(m.index + m[0].length, i - 1); }
+  }
+  return null;
+}
+
+function parseInfobox(wikitext) {
+  const body = infoboxBody(wikitext);
+  if (body == null) return null;
   const fields = {};
-  for (const part of ('\n' + m[1]).split(/\n\s*\|/).slice(1)) {
+  for (const part of ('\n' + body).split(/\n\s*\|/).slice(1)) {
     const i = part.indexOf('=');
     if (i > 0) fields[part.slice(0, i).trim().toLowerCase()] = part.slice(i + 1).trim();
   }
@@ -53,6 +68,7 @@ function toShip(title, wikitext, setId, opts = {}) {
   return {
     name, set: setId, tier, stats,
     designer: plain(f.designer) || null,
+    image: plain(f.image).replace(/^(file|image):/i, '') || null,   // wiki file name; build.js turns it into a thumbnail URL
     link: 'https://starblast.fandom.com/wiki/' + encodeURIComponent(title.replace(/ /g, '_')),
   };
 }

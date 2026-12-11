@@ -295,7 +295,7 @@ const viewer = (() => {
       // later ones are slowed by the recoil of the earlier ones. At first they lie on top of each other (one round blob with a huge highlight, because the
       // light adds up), then they come apart into a line.
       const agg = g.number >= 8 && !(g.spread > 2), lf = 1, zf = agg ? zf0 * 1.5 : zf0;
-      const lagMax = agg ? Math.min(.3, .08 + (g.recoil || 0) / 400 + g.number / 800 + (g.type === 2 ? .05 : 0)) : 0;
+      const lagMax = agg ? Math.min(.6, .02 + (g.recoil || 0) / 120) : 0;   // how far the last bullet falls behind the first, as a share of the distance flown: set by the recoil (10 -> 10%, 20 -> 19%, 50 -> 44%)
       for (let k = Math.floor(tt / T); k * T > tt - LIFE && out.length < 2400; k--) {
         const fan = g.number > 1 && g.spread > 2;                    // several shots only fan out when the gun has a spread; otherwise they fly on top of each other (Howler's centre gun: one shot)
         const units = fan ? Math.min(g.number, 36) : agg ? Math.min(g.number, 48) : 1;

@@ -121,3 +121,9 @@ input[type=checkbox] { width: 16px; height: 16px; accent-color: #e8eaee; cursor:
   font: inherit; font-size: 13px; letter-spacing: .06em; padding: 9px 18px; cursor: pointer; box-shadow: 0 6px 24px rgba(0,0,0,.45); }
 .fab:hover { background: #fff; }
 .compare { margin: 22px 0 0; }
+
+/* ship sets: buttons on wide screens, a select on phones */
+.sep { width: 1px; background: var(--line2); margin: 2px 8px; }
+.set-select { display: none; background: var(--panel); border: 1px solid var(--line2); color: var(--text); font: inherit; padding: 8px 10px; border-radius: 0; }
+.tabs button:disabled { opacity: .35; cursor: not-allowed; }
+@media (max-width: 760px) { #sets { display: none; } .set-select { display: block; } }

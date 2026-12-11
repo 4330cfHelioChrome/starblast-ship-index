@@ -295,7 +295,7 @@ const viewer = (() => {
       // later ones are slowed by the recoil of the earlier ones. At first they lie on top of each other (one round blob with a huge highlight, because the
       // light adds up), then they come apart into a line.
       const agg = g.number >= 8 && !(g.spread > 2), lf = 1, zf = agg ? zf0 * 1.5 : zf0;
-      const lagMax = agg ? Math.min(.6, .02 + (g.recoil || 0) / 120) : 0;   // how far the last bullet falls behind the first, as a share of the distance flown: set by the recoil (10 -> 10%, 20 -> 19%, 50 -> 44%)
+      const lagMax = agg ? Math.min(.85, .05 + (g.recoil || 0) / 60) : 0;   // how far the last bullet falls behind the first, as a share of the distance flown: set by the recoil (10 -> 22%, 20 -> 38%, 50 -> 85%)
       for (let k = Math.floor(tt / T); k * T > tt - LIFE && out.length < 2400; k--) {
         const fan = g.number > 1 && g.spread > 2;                    // several shots only fan out when the gun has a spread; otherwise they fly on top of each other (Howler's centre gun: one shot)
         const units = fan ? Math.min(g.number, 36) : agg ? Math.min(g.number, 48) : 1;
@@ -305,7 +305,7 @@ const viewer = (() => {
           const dx = g.d[0] * c - g.d[1] * sn, dy = g.d[0] * sn + g.d[1] * c, age = tt - k * T;
           if (age < 0 || age > LIFE) continue;
           const body = LEN * lf * (1 + (zf - 1) * .3) * sl;
-          const delay = agg ? j / units * .045 : 0, ag = age - delay;                         // each bullet leaves a moment after the one before
+          const delay = agg ? j / units * .08 : 0, ag = age - delay;                         // each bullet leaves a moment after the one before
           if (ag < 0) continue;
           const lag = agg ? lagMax * j / Math.max(1, units - 1) : 0;                          // and is slowed more
           const run = v * BOOST * (1 - Math.exp(-DRAG * ag)) / DRAG * (1 - lag), tail = run, head = run + body;

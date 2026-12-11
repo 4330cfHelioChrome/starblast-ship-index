@@ -45,7 +45,7 @@
   </div>
   <div id="paneModel" class="dpane" role="tabpanel">
     <div class="cvwrap"><canvas id="modelCv" aria-label="3D preview of the ship; drag to rotate, scroll to zoom" tabindex="0"></canvas><p id="modelEmpty" class="cvempty" hidden>No 3D data for this ship</p></div>
-    <div class="vbar"><span class="dim">Drag to rotate · scroll to zoom · <span class="legend-dot"></span> cannons</span>
+    <div class="vbar"><span class="dim">Drag to rotate · scroll to zoom</span>
       <span class="vbtns"><button type="button" data-view="top">Top</button><button type="button" data-view="side">Side</button><button type="button" data-view="front">Front</button><button type="button" data-view="iso">3D</button><button type="button" id="fireBtn" aria-pressed="false" hidden>Fire</button></span></div>
     <p class="dim gunnote" id="gunInfo" hidden></p>
     <div class="huebox" role="group" aria-labelledby="hueLbl">
@@ -305,7 +305,7 @@ const viewer = (() => {
   let now = 0;
 
   /* WebGL */
-  let prog = null, pprog = null, fprog = null, bprog = null, shotBuf = null, atlasCv = null, chartTried = false;
+  let prog = null, fprog = null, bprog = null, shotBuf = null, atlasCv = null, chartTried = false;
   // the game's own panels, cut live out of the wiki's texture chart (see textures.js); the drawn tiles remain if it cannot be read
   function fetchChart() {
     if (chartTried) return; chartTried = true;
@@ -352,10 +352,6 @@ const viewer = (() => {
         float core = 1.0 - smoothstep(0.35, 0.7, d), glow = (1.0 - d) * 0.45;
         vec3 c = mix(uCol, vec3(1.0), core * 0.75);
         float a = (core + glow) * vA; gl_FragColor = vec4(c * a, a); }`);
-    pprog = compile(`attribute vec3 aPos; uniform mat3 uRot; uniform vec2 uScale; uniform float uDepth; uniform float uSize;
-      void main() { vec3 p = uRot * aPos; gl_Position = vec4(p.x * uScale.x, p.y * uScale.y, -p.z * uDepth - 0.01, 1.0); gl_PointSize = uSize; }`,
-      `precision mediump float; void main() { vec2 d = gl_PointCoord - 0.5; float r = length(d);
-        if (r > 0.5) discard; gl_FragColor = r > 0.36 ? vec4(0.06, 0.07, 0.08, 1.0) : vec4(0.91, 0.92, 0.93, 1.0); }`);
   }
   let atlasTex = null;
   function upload() {
@@ -457,16 +453,6 @@ const viewer = (() => {
       gl.drawArrays(gl.TRIANGLES, 0, V.length / 6);
       gl.disable(gl.BLEND); gl.depthMask(true); for (const l of L) gl.disableVertexAttribArray(l);
     }
-    if (buf.lasers) {                                        // cannon positions
-      gl.useProgram(pprog);
-      gl.uniformMatrix3fv(gl.getUniformLocation(pprog, 'uRot'), false, R);
-      gl.uniform2fv(gl.getUniformLocation(pprog, 'uScale'), uScale);
-      gl.uniform1f(gl.getUniformLocation(pprog, 'uDepth'), 0.5 / radius);
-      gl.uniform1f(gl.getUniformLocation(pprog, 'uSize'), Math.max(6, 7 * d));
-      const loc = gl.getAttribLocation(pprog, 'aPos'); gl.bindBuffer(gl.ARRAY_BUFFER, buf.lasers); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 3, gl.FLOAT, false, 0, 0);
-      gl.drawArrays(gl.POINTS, 0, buf.nl);
-      gl.disableVertexAttribArray(loc);
-    }
   }
 
   /* 2D fallback: triangles sorted far to near */
@@ -512,8 +498,6 @@ const viewer = (() => {
     }
     drawShots(false);                                      // shots in front of the ship (the ones behind it were drawn first)
     ctx.globalCompositeOperation = 'source-over';
-    ctx.fillStyle = '#e8eaee'; ctx.strokeStyle = '#0f1114';
-    for (const l of model.lasers) { const p = tr(scene(l)); ctx.beginPath(); ctx.arc(cx + p[0] * sc, cy - p[1] * sc, Math.max(3, 3.5 * d), 0, 7); ctx.fill(); ctx.stroke(); }
   }
   const empty = () => {};                                    // nothing to draw: the canvas stays blank
   // booster flicker: flame length jumps a little many times a second (sum of fast sines + a stepped random kick), 0.9..1 of full length

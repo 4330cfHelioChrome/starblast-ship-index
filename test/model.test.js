@@ -108,3 +108,14 @@ test('a body angle turns its gun: angle 180 fires backwards, from the rear side 
   assert.equal(m.guns.length, 2);
   for (const g of m.guns) { assert.ok(g.d[0] > .99); assert.ok(Math.abs(g.d[1]) < 1e-9); assert.ok(g.p[0] > 0); }   // model +x is the rear
 });
+
+test('side guns turn as in the game: angle -60 on the right side fires out to the right, from the rod tip swung outwards', () => {
+  const m = build({ bodies: { g: { offset: { x: 80, y: -28, z: 10 }, position: { x: [0, 0], y: [-60, -20], z: [0, 0] }, width: [0, 5], height: [0, 5],
+    angle: -60, laser: { rate: 2, speed: [190, 240], damage: [70, 100] } } } });
+  const r = m.guns.find(g => g.p[1] > 0);                          // the right-hand gun
+  assert.ok(Math.abs(r.p[1] - 1.32) < .01 && Math.abs(r.p[0] - -.58) < .01, JSON.stringify(r.p));   // game: x 5.062, y -2.268 (a 0.0387 scale)
+  assert.ok(r.d[1] > .8 && r.d[0] < -.4);                          // out to the right and a little forward
+  const h = build({ bodies: { g: { offset: { x: 0, y: 0, z: 0 }, position: { x: [0, 0], y: [-118, -5], z: [0, 0] }, width: [0, 5], height: [0, 5],
+    angle: 10, laser: { rate: 2, speed: [190, 190], damage: [80, 80] } } } });
+  assert.ok(h.guns[0].p[1] < 0 && h.guns[0].d[1] < 0);            // game: x -1.25 with angle 10: left of the ship, firing outwards
+});

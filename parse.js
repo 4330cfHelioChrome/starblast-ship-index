@@ -38,11 +38,11 @@ const STATS = [
 ];
 
 // A ship needs a tier and every stat; pages that miss one are skipped rather than shown wrong.
-function toShip(title, wikitext, setId) {
+function toShip(title, wikitext, setId, opts = {}) {
   const f = parseInfobox(wikitext);
   if (!f) return null;
-  const tier = num(f.tier);
-  if (tier == null) return null;
+  let tier = num(f.tier);
+  if (tier == null) { if (!opts.tierOptional) return null; tier = 0; }   // mods without tiers: 0 = no tier
   const stats = {};
   for (const [key, field] of STATS) {
     const r = range(f[field]);

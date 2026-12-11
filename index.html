@@ -44,8 +44,8 @@
     <button type="button" role="tab" id="tabCode" aria-selected="false" data-pane="code">Code</button>
   </div>
   <div id="paneModel" class="dpane" role="tabpanel">
-    <div class="cvwrap"><canvas id="modelCv" aria-label="3D preview of the ship; drag to rotate, scroll to zoom" tabindex="0"></canvas><p id="modelEmpty" class="cvempty" hidden>No 3D data for this ship</p></div>
-    <div class="vbar"><span class="dim">Drag to rotate · scroll to zoom</span>
+    <div class="cvwrap"><canvas id="modelCv" aria-label="3D preview of the ship; drag to rotate, scroll or pinch to zoom" tabindex="0"></canvas><p id="modelEmpty" class="cvempty" hidden>No 3D data for this ship</p></div>
+    <div class="vbar"><span class="dim">Drag to rotate · scroll or pinch to zoom</span>
       <span class="vbtns"><button type="button" data-view="top">Top</button><button type="button" data-view="side">Side</button><button type="button" data-view="front">Front</button><button type="button" data-view="iso">3D</button><button type="button" id="fireBtn" aria-pressed="false" hidden>Fire</button></span></div>
     <p class="dim gunnote" id="gunInfo" hidden></p>
     <div class="huebox" role="group" aria-labelledby="hueLbl">
@@ -527,13 +527,28 @@ const viewer = (() => {
     requestAnimationFrame(t => { now = t; draw(); });
     if (!animOn && dlg.open && model && (firing || (model.flames || []).length)) { animOn = true; requestAnimationFrame(loop); }
   };
-  cv.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY }; cv.setPointerCapture(e.pointerId); });
+  // one finger / mouse drag turns the ship; two fingers pinch to zoom (and a double tap resets the view)
+  const ptrs = new Map(); let pinch = 0, lastTap = 0;
+  const gap = () => { const [a, b] = [...ptrs.values()]; return Math.hypot(a.x - b.x, a.y - b.y) || 1; };
+  cv.addEventListener('pointerdown', e => {
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); cv.setPointerCapture(e.pointerId);
+    if (ptrs.size === 2) { pinch = gap(); drag = null; } else if (ptrs.size === 1) drag = { x: e.clientX, y: e.clientY };
+  });
   cv.addEventListener('pointermove', e => {
+    if (!ptrs.has(e.pointerId)) return;
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (ptrs.size >= 2) { const g = gap(); zoom = Math.max(.4, Math.min(6, zoom * g / pinch)); pinch = g; redraw(); return; }
     if (!drag) return;
     yaw += (e.clientX - drag.x) * 0.01; pitch = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, pitch + (e.clientY - drag.y) * 0.01));
     drag = { x: e.clientX, y: e.clientY }; redraw();
   });
-  const end = () => { drag = null; };
+  const end = e => {
+    const was = ptrs.size; ptrs.delete(e.pointerId);
+    if (ptrs.size === 1) { const [p] = [...ptrs.values()]; drag = { x: p.x, y: p.y }; } else drag = null;       // one finger left after a pinch: carry on turning
+    if (e.type === 'pointerup' && was === 1 && e.pointerType === 'touch') {                                      // double tap
+      const t = performance.now(); if (t - lastTap < 320) { zoom = 1; view('iso'); lastTap = 0; } else lastTap = t;
+    }
+  };
   cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
   cv.addEventListener('wheel', e => { e.preventDefault(); zoom = Math.max(.4, Math.min(6, zoom * Math.exp(-e.deltaY * 0.0015))); redraw(); }, { passive: false });
   cv.addEventListener('dblclick', () => { zoom = 1; view('iso'); });

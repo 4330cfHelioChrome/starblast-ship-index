@@ -12,10 +12,12 @@ A static site on GitHub Pages. No server to run.
   four classes (Fighter, Heavy, Speedster, Support).
 - **Table view**: sort by any column, filter by tier. The best value in each column of the current list is
   highlighted.
-- Thirteen ship sets. With an upgrade tree: **Vanilla**, **MCST** (Multi-Class Ship Tree), **Nautic Series**,
+- Twenty ship sets. With an upgrade tree: **Vanilla**, **MCST** (Multi-Class Ship Tree), **Nautic Series**,
   **U-Series**, **Alien Intrusion** and **KEST**. Without one (ships are picked per match, so only the table is shown):
   **Battle Royale**, **Capture the Flag**, **Destroy the Mothership**, **SDC**, **SRC**, **Racing** (old mod) and
-  **Escalation** (old mod). Search by name or designer. On phones the sets are a drop-down list.
+  **Escalation** (old mod); and mods whose ships come straight from their scripts in the Mods Archive: **Starblast O.P**,
+  **New-Age**, **Strawberry**, **Barracuda Series**, **Piranha Mod**, **Rumble** and **Mega Rumble**. Without a tree the
+  sets sit in the "More mods" list. Search by name or designer. On phones all sets are one drop-down list.
 - Ship pictures: thumbnails in the table and in the comparison, and a preview card (picture, tier, designer and all
   stats) when you hover a ship in the tree. The images are loaded from the wiki's image server (Fandom CDN) by the
   visitor's browser, not copied into this repository; a ship without a picture simply shows none.
@@ -44,7 +46,8 @@ page of the two categories, and the upgrade tables for the tree. The browser nev
 - `parse.js` – turns a page's wikitext into numbers (`base/max` pairs, single values).
 - `tree.js` – reads the "Upgrades To" tables (the Ships page for Vanilla, the four class pages for MCST). Cells
   shared between rows (`rowspan`) are filled in first, then columns are picked by their header names.
-- `build.js` – fetches each set's category and its tree pages, writes `dist/` (page, `ships.json`, fonts). It fails if too few ships
+- `build.js` – for the script-based mods it reads the script (found through the Mods Archive) and takes the stats from each
+  ship's `specs`; for the others it fetches each set's category and its tree pages, writes `dist/` (page, `ships.json`, fonts). It fails if too few ships
   parse, so a broken wiki edit or API change leaves the previous deploy online instead of replacing it with a
   half-empty site. Pages with a missing stat are skipped and listed in the build log.
 - `.github/workflows/pages.yml` – runs the tests and the build on every push, weekly, and on demand. The weekly
@@ -77,9 +80,8 @@ keep, drops `typespec` and converts it the same way. Names are matched ignoring 
 **3D preview** (`model.js`): a port of the ship editor's own geometry code. Each body is a ring of `section_segments`
 stretched along its sections (`position`, `width`, `height`, `offset`, `angle`, `vertical`) and mirrored when it is off
 centre; each wing is a strip of segments with a bump, built on both sides; `scale` applies at the end. The page draws the
-triangles with a painter's algorithm on a 2D canvas (no 3D library), lit by a fixed light, in grey with the "ship
-colour" panels (textures 31 and 63) in teal. Cannon positions are shown as white dots. Tori (rings) and the
-ship's real materials are not drawn.
+triangles with WebGL (no 3D library) and a depth buffer, so surfaces never show through each other, lit by a fixed light; without WebGL it falls back to a 2D canvas with sorted triangles, in grey with the "ship
+colour" panels (textures 31 and 63) in teal. Rings (`tori`) are built too. Cannon positions are shown as white dots. The ship's real materials are not drawn.
 
 Both libraries (json5, js2coffee; MIT) are vendored in `vendor/` and only loaded when a code button is pressed. If a source
 changes its format, the dialog says so instead of showing wrong code. Not covered: KEST (its script is on Pastebin, which does

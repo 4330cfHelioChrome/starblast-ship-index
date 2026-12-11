@@ -3,7 +3,7 @@
 // If the wiki cannot be read, or too little parses, the build fails so the last good deploy stays online.
 const fs = require('fs');
 const path = require('path');
-const { toShip } = require('./parse');
+const { toShip, scriptShips, shipFromScript } = require('./parse');
 const { upgradeEdges, linkTargets } = require('./tree');
 
 const API = 'https://starblast.fandom.com/api.php';
@@ -13,21 +13,48 @@ const UA = 'starblast-ship-index (static site built on GitHub Actions; github.co
 const SETS = [
   { id: 'vanilla', name: 'Vanilla', category: 'Vanilla ships', min: 25,
     trees: [{ page: 'Ships', start: '== Vanilla Starblast ships ==' }] },
-  { id: 'mcst', name: 'MCST', category: 'MCST (Multi-Class Ship Tree) ships', min: 150,
+  { id: 'mcst', archive: 'Multi-Class Ship Tree', name: 'MCST', category: 'MCST (Multi-Class Ship Tree) ships', min: 150,
     trees: ['Fighter', 'Heavy', 'Speedster', 'Support'].map(c => ({ page: `MCST ${c} Class`, cls: c })) },
-  { id: 'nautic', name: 'Nautic Series', category: 'Nautic Series ships', min: 25, trees: [{ page: 'Nautic Series' }] },
-  { id: 'useries', name: 'U-Series', category: 'U-Series ships', min: 20, trees: [{ page: 'U-Series' }] },
-  { id: 'alien', name: 'Alien Intrusion', category: 'Alien Intrusion ships', min: 30, trees: [{ page: "Goldman's Aerospace Alien Intrusion" }] },
+  { id: 'nautic', archive: 'Nautic Series', name: 'Nautic Series', category: 'Nautic Series ships', min: 25, trees: [{ page: 'Nautic Series' }] },
+  { id: 'useries', archive: 'U-Series', name: 'U-Series', category: 'U-Series ships', min: 20, trees: [{ page: 'U-Series' }] },
+  { id: 'alien', archive: 'Alien Intrusion', name: 'Alien Intrusion', category: 'Alien Intrusion ships', min: 30, trees: [{ page: "Goldman's Aerospace Alien Intrusion" }] },
   { id: 'kest', name: 'KEST', category: "KEST (Kleinem's Enhanced Ship Tree) ships", min: 30, trees: [{ page: 'KEST' }] },
   // Mods without an upgrade tree: ships are picked per match, so they only get the table.
   { id: 'br', name: 'Battle Royale', category: 'Battle Royale ships', min: 3, flat: true },
-  { id: 'ctf', name: 'Capture the Flag', category: 'Capture the Flag (CTF) ships', min: 10, flat: true },
-  { id: 'dtm', name: 'Destroy the Mothership', category: 'DTM (Destroy the Mothership) ships', min: 8, flat: true },
-  { id: 'sdc', name: 'SDC', category: 'SDC', min: 8, flat: true },
+  { id: 'ctf', archive: 'Capture The Flag', name: 'Capture the Flag', category: 'Capture the Flag (CTF) ships', min: 10, flat: true },
+  { id: 'dtm', archive: 'Destroy the Mothership', name: 'Destroy the Mothership', category: 'DTM (Destroy the Mothership) ships', min: 8, flat: true },
+  { id: 'sdc', archive: 'Starblast Dueling Championship', name: 'SDC', category: 'SDC', min: 8, flat: true },
   { id: 'src', name: 'SRC', category: 'Starblast Racing Championship ships', min: 4, flat: true },
-  { id: 'racing', name: 'Racing (old)', category: 'Racing ships', min: 3, flat: true },
-  { id: 'escalation', name: 'Escalation (old)', category: 'Escalation', min: 15, flat: true },
+  { id: 'racing', archive: 'Starblast Racing', name: 'Racing (old)', category: 'Racing ships', min: 3, flat: true },
+  { id: 'escalation', archive: 'Escalation', name: 'Escalation (old)', category: 'Escalation', min: 15, flat: true },
 ];
+
+// Mods whose ships come from the script itself (no wiki pages): the Mods Archive entry name for each.
+const ARCHIVE_URL = 'https://bhpsngum.github.io/starblast/mods/modsinfo.json';
+const SCRIPT_SETS = [
+  { id: 'op', name: 'Starblast O.P', archive: 'Starblast O.P', min: 50 },
+  { id: 'newage', name: 'New-Age', archive: 'New-Age', min: 50 },
+  { id: 'strawberry', name: 'Strawberry', archive: 'Strawberry', min: 20 },
+  { id: 'barracuda', name: 'Barracuda Series', archive: 'Barracuda Series', min: 20 },
+  { id: 'piranha', name: 'Piranha Mod', archive: 'Piranha Mod', min: 3 },
+  { id: 'rumble', name: 'Rumble', archive: 'Rumble', min: 2 },
+  { id: 'megarumble', name: 'Mega Rumble', archive: 'Mega Rumble', min: 2 },
+];
+// GitHub file link -> raw file URL (same rule as the page)
+const rawUrl = u => { const m = /^https:\/\/github\.com\/([^/]+)\/([^/]+)\/(?:blob|tree)\/(.+)$/.exec(u || ''); return m ? `https://raw.githubusercontent.com/${m[1]}/${m[2]}/${m[3]}` : null; };
+
+async function getText(url) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const res = await fetch(url, { headers: { 'User-Agent': UA } });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return await res.text();
+    } catch (e) {
+      if (attempt >= 3) throw new Error(`${url}: ${e.message}`);
+      await new Promise(r => setTimeout(r, 1500 * attempt));
+    }
+  }
+}
 
 async function api(params) {
   const url = API + '?' + new URLSearchParams({ format: 'json', ...params });
@@ -145,8 +172,28 @@ async function main() {
     console.log(`${set.name}: ${ships.length} ships, ${ships.reduce((a, s) => a + s.to.length, 0)} upgrade paths, ${skipped.length} skipped${skipped.length ? ' (' + skipped.slice(0, 8).join(', ') + ')' : ''}`);
     if (ships.length < set.min) throw new Error(`${set.name}: only ${ships.length} ships parsed (expected at least ${set.min}); keeping the previous deploy`);
     ships.sort((a, b) => a.tier - b.tier || a.name.localeCompare(b.name));
-    sets.push({ id: set.id, name: set.name, classes: trees.map(t => t.cls).filter(Boolean), ships });
+    sets.push({ id: set.id, name: set.name, archive: set.archive || null, classes: trees.map(t => t.cls).filter(Boolean), ships });
   }
+  // mods read straight from their scripts in the Mods Archive
+  const archive = JSON.parse(await getText(ARCHIVE_URL));
+  for (const set of SCRIPT_SETS) {
+    const mod = archive.find(m => m.name === set.archive);
+    const raw = mod && rawUrl(mod.link && mod.link.url);
+    if (!raw) throw new Error(`${set.name}: "${set.archive}" has no script file in the Mods Archive any more`);
+    const seen = new Set(), ships = [];
+    let skipped = 0;
+    for (const o of scriptShips(await getText(raw))) {
+      const s = shipFromScript(o, set.id, mod.link.url);
+      if (!s) { skipped++; continue; }
+      if (seen.has(s.id)) continue;           // a script can list a ship twice
+      seen.add(s.id); s.to = []; ships.push(s);
+    }
+    console.log(`${set.name}: ${ships.length} ships from the script, ${skipped} without full stats`);
+    if (ships.length < set.min) throw new Error(`${set.name}: only ${ships.length} ships found (expected at least ${set.min}); keeping the previous deploy`);
+    ships.sort((a, b) => a.tier - b.tier || a.name.localeCompare(b.name));
+    sets.push({ id: set.id, name: set.name, archive: set.archive, classes: [], ships });
+  }
+
   const thumbs = await thumbnails(sets.flatMap(s => s.ships.map(x => x.image)).filter(Boolean));
   let withImg = 0;
   for (const set of sets) for (const s of set.ships) {

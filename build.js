@@ -205,7 +205,7 @@ async function main() {
   fs.mkdirSync('dist', { recursive: true });
   fs.writeFileSync('dist/ships.json', JSON.stringify({ updated: new Date().toISOString(), imageHost: IMG_HOST, sets }));
   const version = Date.now().toString(36);
-  fs.writeFileSync('dist/index.html', fs.readFileSync('index.html', 'utf8').replace('style.css', `style.css?v=${version}`));
+  fs.writeFileSync('dist/index.html', fs.readFileSync('index.html', 'utf8').replace('style.css', `style.css?v=${version}`).replace('src="model.js"', `src="model.js?v=${version}"`));
   fs.copyFileSync('style.css', 'dist/style.css');
   fs.copyFileSync('model.js', 'dist/model.js');
   copyDir('vendor', 'dist/vendor');

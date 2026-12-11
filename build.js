@@ -18,6 +18,15 @@ const SETS = [
   { id: 'nautic', name: 'Nautic Series', category: 'Nautic Series ships', min: 25, trees: [{ page: 'Nautic Series' }] },
   { id: 'useries', name: 'U-Series', category: 'U-Series ships', min: 20, trees: [{ page: 'U-Series' }] },
   { id: 'alien', name: 'Alien Intrusion', category: 'Alien Intrusion ships', min: 30, trees: [{ page: "Goldman's Aerospace Alien Intrusion" }] },
+  { id: 'kest', name: 'KEST', category: "KEST (Kleinem's Enhanced Ship Tree) ships", min: 30, trees: [{ page: 'KEST' }] },
+  // Mods without an upgrade tree: ships are picked per match, so they only get the table.
+  { id: 'br', name: 'Battle Royale', category: 'Battle Royale ships', min: 3, flat: true },
+  { id: 'ctf', name: 'Capture the Flag', category: 'Capture the Flag (CTF) ships', min: 10, flat: true },
+  { id: 'dtm', name: 'Destroy the Mothership', category: 'DTM (Destroy the Mothership) ships', min: 8, flat: true },
+  { id: 'sdc', name: 'SDC', category: 'SDC', min: 8, flat: true },
+  { id: 'src', name: 'SRC', category: 'Starblast Racing Championship ships', min: 4, flat: true },
+  { id: 'racing', name: 'Racing (old)', category: 'Racing ships', min: 3, flat: true },
+  { id: 'escalation', name: 'Escalation (old)', category: 'Escalation', min: 15, flat: true },
 ];
 
 async function api(params) {
@@ -82,10 +91,11 @@ async function main() {
   const sets = [];
   for (const set of SETS) {
     const members_ = await members(set.category);
-    const { texts: treeTexts } = await wikitexts(set.trees.map(t => t.page));
+    const trees = set.trees || [];
+    const { texts: treeTexts } = await wikitexts(trees.map(t => t.page));
     const edgesBy = {}, clsBy = {};            // title -> targets / classes
     const rawEdges = [];
-    for (const t of set.trees) {
+    for (const t of trees) {
       const e = upgradeEdges(section(treeTexts[t.page] || '', t.start));
       if (!Object.keys(e).length) throw new Error(`${set.name}: no upgrade table found on "${t.page}"`);
       rawEdges.push([t, e]);
@@ -102,7 +112,7 @@ async function main() {
     const titles = [...new Set([...named].map(real))];
     const ships = [], skipped = [];
     for (const t of titles) {
-      const s = texts[t] && toShip(t, texts[t], set.id);
+      const s = texts[t] && toShip(t, texts[t], set.id, { tierOptional: !!set.flat });
       if (!s) { skipped.push(t); continue; }
       s.id = t;
       ships.push(s);
@@ -115,7 +125,7 @@ async function main() {
     console.log(`${set.name}: ${ships.length} ships, ${ships.reduce((a, s) => a + s.to.length, 0)} upgrade paths, ${skipped.length} skipped${skipped.length ? ' (' + skipped.slice(0, 8).join(', ') + ')' : ''}`);
     if (ships.length < set.min) throw new Error(`${set.name}: only ${ships.length} ships parsed (expected at least ${set.min}); keeping the previous deploy`);
     ships.sort((a, b) => a.tier - b.tier || a.name.localeCompare(b.name));
-    sets.push({ id: set.id, name: set.name, classes: set.trees.map(t => t.cls).filter(Boolean), ships });
+    sets.push({ id: set.id, name: set.name, classes: trees.map(t => t.cls).filter(Boolean), ships });
   }
   fs.rmSync('dist', { recursive: true, force: true });
   fs.mkdirSync('dist', { recursive: true });

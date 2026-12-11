@@ -175,8 +175,10 @@ input[type=checkbox]:focus-visible { outline: 2px solid var(--text); outline-off
 
 /* ship editor code: button and dialog */
 th.c-code, td.c-code { width: 1%; padding-left: 4px; cursor: default; }
-.codebtn { background: none; border: 1px solid var(--line2); color: var(--dim); font: 12px/1 var(--sans); letter-spacing: .02em; padding: 5px 8px; cursor: pointer; }
-.codebtn:hover { color: var(--text); border-color: var(--dim); }
+.codebtn { background: none; border: 1px solid var(--dim); color: var(--text); font: 12px/1 var(--sans); letter-spacing: .02em; padding: 6px 7px; cursor: pointer; white-space: nowrap; }
+.codebtn b { color: var(--ok); font-weight: 700; }
+.codebtn:hover { color: var(--bg); background: var(--text); border-color: var(--text); }
+.codebtn:hover b { color: var(--bg); }
 .chip .codebtn { padding: 2px 6px; margin-left: 2px; }
 .codedlg { background: var(--panel); color: var(--text); border: 1px solid var(--line2); padding: 0; width: min(760px, calc(100vw - 24px)); max-height: calc(100vh - 40px); }
 .codedlg::backdrop { background: rgba(0,0,0,.6); }
@@ -293,3 +295,22 @@ body.has-fab { padding-bottom: 72px; }
   input[type=search] { min-height: 40px; }
   .node { min-height: 0; }
 }
+
+/* 3D / code buttons: a labelled button in the table, a badge on every tree node, both always visible */
+th.c-code { white-space: nowrap; font-size: 11px; cursor: default; }
+.nview { position: absolute; z-index: 2; width: 30px; height: 20px; padding: 0; background: var(--bg); border: 1px solid var(--dim); color: var(--ok); font: 700 11px/1 var(--sans); letter-spacing: .04em; cursor: pointer; }
+.nview:hover { background: var(--text); color: var(--bg); border-color: var(--text); }
+.node.hascode .nn { padding-right: 34px; }
+.node.card.hascode .nn { padding-right: 6px; }
+.tracing .nview { opacity: .5; }
+@media (pointer: coarse) { .nview { width: 38px; height: 28px; font-size: 12px; } .node.hascode:not(.card) .nn { padding-right: 42px; } }
+
+/* link to the sister site */
+.mastr { display: inline-flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; }
+.sitelink { color: var(--text); text-decoration: none; border: 1px solid var(--line2); padding: 4px 12px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; }
+.sitelink:hover { border-color: var(--text); background: var(--panel); }
+.sitelink:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+footer a { color: var(--text); }
+
+/* medium desktops: tighter cells so the whole table, with its View button, fits without sideways scrolling */
+@media (min-width: 1100px) and (max-width: 1400px) { th, td { padding-left: 8px; padding-right: 8px; } }

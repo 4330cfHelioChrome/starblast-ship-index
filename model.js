@@ -118,13 +118,36 @@
     }
   }
 
+  // Booster flames: each body with `propeller: true` gets six flat quads crossing round the length axis behind its rearmost
+  // section, as in the editor (mirrored when the body is off centre). Flame size follows the body's width and height there.
+  function addFlames(m, e) {
+    const py = list(e.position && e.position.y), px = list(e.position && e.position.x), W = list(e.width), H = list(e.height);
+    const n = Math.min(py.length, W.length, H.length, px.length);
+    if (n < 1) return;
+    let v = 0, rear = -200;
+    for (let c = 0; c < n; c++) if (py[c] > rear) { rear = py[c]; v = c; }
+    const off = Object.assign({ x: 0, y: 0, z: 0 }, e.offset);
+    const j = .01 * W[v] * 2, p = .01 * H[v] * 2, I = 5 * j;
+    if (!(j > 0) || !(I > 0)) return;
+    const x0 = .01 * (py[v] + off.y) + I / 4, z0 = .01 * off.z;
+    const sides = num(off.x) !== 0 ? [1, -1] : [1];
+    for (const side of sides) {
+      const y0 = .01 * (px[v] + off.x) * side;
+      for (let c = 0; c < 6; c++) {
+        const o = (c + .5) / 6 * Math.PI, cy = j / 2 * Math.cos(o), sz = p / 2 * Math.sin(o);
+        m.flames.push([[x0 - I / 2, y0 - cy, z0 - sz], [x0 + I / 2, y0 - cy, z0 - sz], [x0 + I / 2, y0 + cy, z0 + sz], [x0 - I / 2, y0 + cy, z0 + sz]]);
+      }
+    }
+  }
+
   function build(ship) {
-    const m = { vertices: [], faces: [], lasers: [] };
-    for (const key in (ship.bodies || {})) addBody(m, ship.bodies[key]);
+    const m = { vertices: [], faces: [], lasers: [], flames: [] };
+    for (const key in (ship.bodies || {})) { addBody(m, ship.bodies[key]); if (ship.bodies[key].propeller) addFlames(m, ship.bodies[key]); }
     for (const key in (ship.tori || {})) addTorus(m, ship.tori[key]);
     for (const key in (ship.wings || {})) { addWing(m, ship.wings[key], 1); addWing(m, ship.wings[key], -1); }
     const sc = num(ship.scale, 1);
     if (sc !== 1) for (const p of m.vertices) { p[0] *= sc; p[1] *= sc; p[2] *= sc; }
+    for (const q of m.flames) for (const p of q) { p[0] *= sc; p[1] *= sc; p[2] *= sc; }
     for (const l of list(ship.lasers)) m.lasers.push([.01 * num(l.y) * sc, .01 * num(l.x) * sc, .01 * num(l.z) * sc]);
     const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
     for (const p of m.vertices) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], p[k]); hi[k] = Math.max(hi[k], p[k]); }

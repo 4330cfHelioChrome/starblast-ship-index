@@ -46,7 +46,8 @@
   <div id="paneModel" class="dpane" role="tabpanel">
     <div class="cvwrap"><canvas id="modelCv" aria-label="3D preview of the ship; drag to rotate, scroll to zoom" tabindex="0"></canvas><p id="modelEmpty" class="cvempty" hidden>No 3D data for this ship</p></div>
     <div class="vbar"><span class="dim">Drag to rotate · scroll to zoom · <span class="legend-dot"></span> cannons</span>
-      <span class="vbtns"><button type="button" data-view="top">Top</button><button type="button" data-view="side">Side</button><button type="button" data-view="front">Front</button><button type="button" data-view="iso">3D</button></span></div>
+      <span class="vbtns"><button type="button" data-view="top">Top</button><button type="button" data-view="side">Side</button><button type="button" data-view="front">Front</button><button type="button" data-view="iso">3D</button><button type="button" id="fireBtn" aria-pressed="false" hidden>Fire</button></span></div>
+    <p class="dim gunnote" id="gunInfo" hidden></p>
     <div class="huebox" role="group" aria-labelledby="hueLbl">
       <span class="huelbl" id="hueLbl">Ship colour</span>
       <span class="swatches" id="swatches"><button type="button" data-h="0" aria-label="Red" title="Red" style="--sw:hsl(0 100% 65%)"></button><button type="button" data-h="28" aria-label="Orange" title="Orange" style="--sw:hsl(28 100% 65%)"></button><button type="button" data-h="55" aria-label="Yellow" title="Yellow" style="--sw:hsl(55 100% 65%)"></button><button type="button" data-h="130" aria-label="Green" title="Green" style="--sw:hsl(130 100% 65%)"></button><button type="button" data-h="190" aria-label="Cyan" title="Cyan" style="--sw:hsl(190 100% 65%)"></button><button type="button" data-h="225" aria-label="Blue" title="Blue" style="--sw:hsl(225 100% 65%)"></button><button type="button" data-h="275" aria-label="Purple" title="Purple" style="--sw:hsl(275 100% 65%)"></button><button type="button" data-h="325" aria-label="Pink" title="Pink" style="--sw:hsl(325 100% 65%)"></button></span>
@@ -265,8 +266,34 @@ const viewer = (() => {
     radius = Math.max(.01, ...m.vertices.map(v => Math.hypot(...scene(v))));
   }
 
+  /* shots: the ship's cannons fire forever at their own rate and speed. Stateless: the shot number k of a gun left at k * period,
+     so the picture at time t follows from t alone (speed and sideways error are hashed from k). */
+  let firing = false;
+  const hash = n => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+  const LIFE = 1.15, TAIL = [0, .022, .044, .066];
+  function shots(t) {                                    // -> [x, y, z, alpha] per point, in scene axes
+    const out = []; if (!firing || !model || !model.guns) return out;
+    model.guns.forEach((g, gi) => {
+      const T = 1 / Math.max(.5, Math.min(20, g.rate)), ph = (gi % 2) * T / 2, tt = t - ph;
+      for (let k = Math.floor(tt / T); k * T > tt - LIFE && out.length < 3000; k--) {
+        for (let j = 0; j < g.number; j++) {
+          const id = k * 31 + gi * 7 + j, sp = g.speed[0] + (g.speed[1] - g.speed[0]) * hash(id), v = sp / 150 * radius * 1.3;
+          const a = Math.PI / 180 * ((hash(id + .5) - .5) * 2 * g.error + (j - (g.number - 1) / 2) * 4), c = Math.cos(a), sn = Math.sin(a);
+          const dx = g.d[0] * c - g.d[1] * sn, dy = g.d[0] * sn + g.d[1] * c;
+          for (const back of TAIL) {
+            const age = tt - k * T - back; if (age < 0 || age > LIFE) continue;
+            const q = scene([g.p[0] + dx * v * age, g.p[1] + dy * v * age, g.p[2]]);
+            out.push(q[0], q[1], q[2], (1 - age / LIFE * .6) * (back ? .55 - back * 4 : 1));
+          }
+        }
+      }
+    });
+    return out;
+  }
+  let now = 0;
+
   /* WebGL */
-  let prog = null, pprog = null, fprog = null;
+  let prog = null, pprog = null, fprog = null, bprog = null, shotBuf = null;
   function compile(vs, fs) {
     const mk = (t, src) => { const sh = gl.createShader(t); gl.shaderSource(sh, src); gl.compileShader(sh); if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh)); return sh; };
     const p = gl.createProgram(); gl.attachShader(p, mk(gl.VERTEX_SHADER, vs)); gl.attachShader(p, mk(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p);
@@ -293,6 +320,10 @@ const viewer = (() => {
         float core = along < 0.25 ? smoothstep(0.0, 0.25, along) : pow(max(0.0, 1.0 - (along - 0.25) / 0.75), 2.2);
         float a = core * (1.0 - across * across) * 0.85 * uFlick.y * step(vUv.y, uFlick.x);
         gl_FragColor = vec4(uFlame * a, a); }`);
+    bprog = compile(`attribute vec3 aPos; attribute float aA; uniform mat3 uRot; uniform vec2 uScale; uniform float uDepth; uniform float uSize; varying float vA;
+      void main() { vec3 p = uRot * aPos; vA = aA; gl_Position = vec4(p.x * uScale.x, p.y * uScale.y, -p.z * uDepth, 1.0); gl_PointSize = uSize; }`,
+      `precision mediump float; varying float vA; uniform vec3 uCol;
+      void main() { float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard; float g = (1.0 - r) * vA * 1.4; gl_FragColor = vec4(mix(uCol, vec3(1.0), 0.55 * (1.0 - r)) * g, g); }`);
     pprog = compile(`attribute vec3 aPos; uniform mat3 uRot; uniform vec2 uScale; uniform float uDepth; uniform float uSize;
       void main() { vec3 p = uRot * aPos; gl_Position = vec4(p.x * uScale.x, p.y * uScale.y, -p.z * uDepth - 0.01, 1.0); gl_PointSize = uSize; }`,
       `precision mediump float; void main() { vec2 d = gl_PointCoord - 0.5; float r = length(d);
@@ -371,6 +402,23 @@ const viewer = (() => {
       gl.depthMask(true); gl.disable(gl.BLEND);
       for (const name of ['aPos', 'aUv']) gl.disableVertexAttribArray(gl.getAttribLocation(fprog, name));
     }
+    const sh = firing ? shots(now / 1000) : [];
+    if (sh.length) {                                         // shots: soft added light, drawn as points with a short tail
+      if (!shotBuf) shotBuf = gl.createBuffer();
+      gl.useProgram(bprog);
+      gl.uniformMatrix3fv(gl.getUniformLocation(bprog, 'uRot'), false, R);
+      gl.uniform2fv(gl.getUniformLocation(bprog, 'uScale'), uScale);
+      gl.uniform1f(gl.getUniformLocation(bprog, 'uDepth'), 0.5 / radius);
+      gl.uniform1f(gl.getUniformLocation(bprog, 'uSize'), Math.max(12, 12 * d));
+      const sc3 = hsv(hue / 360, .5, 1).map(x => x / 255); gl.uniform3f(gl.getUniformLocation(bprog, 'uCol'), sc3[0], sc3[1], sc3[2]);
+      gl.bindBuffer(gl.ARRAY_BUFFER, shotBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(sh), gl.DYNAMIC_DRAW);
+      const l1 = gl.getAttribLocation(bprog, 'aPos'), l2 = gl.getAttribLocation(bprog, 'aA');
+      gl.enableVertexAttribArray(l1); gl.vertexAttribPointer(l1, 3, gl.FLOAT, false, 16, 0);
+      gl.enableVertexAttribArray(l2); gl.vertexAttribPointer(l2, 1, gl.FLOAT, false, 16, 12);
+      gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+      gl.drawArrays(gl.POINTS, 0, sh.length / 4);
+      gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.disableVertexAttribArray(l1); gl.disableVertexAttribArray(l2);
+    }
     if (buf.lasers) {                                        // cannon positions
       gl.useProgram(pprog);
       gl.uniformMatrix3fv(gl.getUniformLocation(pprog, 'uRot'), false, R);
@@ -410,6 +458,15 @@ const viewer = (() => {
       const fk = flick(); g.addColorStop(0.25, `rgba(140,220,245,${0.3 * (0.8 + 0.2 * fk)})`); g.addColorStop(Math.max(0.3, fk), 'rgba(140,220,245,0)');
       ctx.beginPath(); ctx.moveTo(X(P[0]), Y(P[0])); for (let k = 1; k < 4; k++) ctx.lineTo(X(P[k]), Y(P[k])); ctx.closePath(); ctx.fillStyle = g; ctx.fill();
     }
+    const sh = firing ? shots(now / 1000) : [];
+    if (sh.length) {
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < sh.length; i += 4) {
+        const p = tr([sh[i], sh[i + 1], sh[i + 2]]);
+        ctx.fillStyle = `rgba(${ACCENT[0]},${ACCENT[1]},${ACCENT[2]},${Math.max(0, sh[i + 3] * .8)})`;
+        ctx.beginPath(); ctx.arc(cx + p[0] * sc, cy - p[1] * sc, Math.max(2, 2.6 * d), 0, 7); ctx.fill();
+      }
+    }
     ctx.globalCompositeOperation = 'source-over';
     ctx.fillStyle = '#e8eaee'; ctx.strokeStyle = '#0f1114';
     for (const l of model.lasers) { const p = tr(scene(l)); ctx.beginPath(); ctx.arc(cx + p[0] * sc, cy - p[1] * sc, Math.max(3, 3.5 * d), 0, 7); ctx.fill(); ctx.stroke(); }
@@ -424,13 +481,13 @@ const viewer = (() => {
   };
   let animOn = false;
   const loop = t => {
-    if (!dlg.open || !model || !(model.flames || []).length) { animOn = false; return; }
-    tick(t); draw(); requestAnimationFrame(loop);
+    if (!dlg.open || !model || !(firing || (model.flames || []).length)) { animOn = false; return; }
+    now = t; tick(t); draw(); requestAnimationFrame(loop);
   };
   const draw = () => { gl ? drawGL() : draw2D(); };
   const redraw = () => {
-    requestAnimationFrame(t => { draw(); });
-    if (!animOn && dlg.open && model && (model.flames || []).length) { animOn = true; requestAnimationFrame(loop); }
+    requestAnimationFrame(t => { now = t; draw(); });
+    if (!animOn && dlg.open && model && (firing || (model.flames || []).length)) { animOn = true; requestAnimationFrame(loop); }
   };
   cv.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY }; cv.setPointerCapture(e.pointerId); });
   cv.addEventListener('pointermove', e => {
@@ -459,9 +516,20 @@ const viewer = (() => {
   $('hue').addEventListener('input', e => setHue(+e.target.value));
   $('swatches').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setHue(+b.dataset.h); });
   try { const h = parseInt(localStorage.getItem('ship-index:hue'), 10); if (Number.isFinite(h)) setHue(h, false); else setHue(hue, false); } catch (e) { setHue(hue, false); }
-  return { show(m) { load(m); zoom = 1; view('iso'); }, view, redraw, webgl: !!gl };
+  const fire = on => { firing = on; redraw(); };
+  return { show(m) { load(m); zoom = 1; view('iso'); }, view, redraw, fire, webgl: !!gl };
 })();
-document.querySelectorAll('.vbtns button').forEach(b => b.onclick = () => viewer.view(b.dataset.view));
+document.querySelectorAll('.vbtns button[data-view]').forEach(b => b.onclick = () => viewer.view(b.dataset.view));
+// the Fire button: only for ships whose cannons are known; the cannon figures are shown beside it
+function setGuns(m) {
+  const g = (m && m.guns) || [], b = $('fireBtn'), info = $('gunInfo');
+  b.hidden = !g.length; b.setAttribute('aria-pressed', 'false'); viewer.fire(false);
+  info.hidden = !g.length; if (!g.length) return;
+  const r = (a, f = x => x) => { const lo = Math.min(...a), hi = Math.max(...a); return lo === hi ? String(f(lo)) : f(lo) + '–' + f(hi); };
+  info.textContent = `${g.length} cannon${g.length > 1 ? 's' : ''} · damage ${r(g.flatMap(x => x.damage))} · ${r(g.map(x => x.rate))} shots/s · speed ${r(g.flatMap(x => x.speed))}` +
+    (g.some(x => x.number > 1) ? ' · multi-shot' : '') + ' · the motion is illustrative';
+}
+$('fireBtn').onclick = () => { const on = $('fireBtn').getAttribute('aria-pressed') !== 'true'; $('fireBtn').setAttribute('aria-pressed', String(on)); viewer.fire(on); };
 function pane(name) {
   $('paneModel').hidden = name !== 'model'; $('paneCode').hidden = name !== 'code';
   $('tabModel').setAttribute('aria-selected', String(name === 'model')); $('tabCode').setAttribute('aria-selected', String(name === 'code'));
@@ -475,7 +543,7 @@ async function openCode(setId, shipId) {
   $('codeTitle').textContent = s.name;
   $('codeNote').textContent = 'Loading from the original source…'; fold($('codeInfoBtn'), $('codeNote'), false);
   $('codeText').value = ''; $('codeStatus').textContent = 'Loading…'; $('codeCopy').disabled = true;
-  viewer.show(null); $('modelEmpty').hidden = true;
+  viewer.show(null); $('modelEmpty').hidden = true; setGuns(null);
   if (!dlg.open) dlg.showModal();
   pane('model');
   const how = 'Paste the code into the ship editor\'s code pane, or save it as a .txt file and use Load ship.';
@@ -495,6 +563,7 @@ async function openCode(setId, shipId) {
     const m = ShipModel.build(r.ship);
     $('codeStatus').textContent = m.vertices.length ? `${m.vertices.length} vertices · ${m.faces.length} faces · ${r.code.split('\n').length} lines of code` : r.code.split('\n').length + ' lines of code';
     viewer.show(m); $('modelEmpty').hidden = m.faces.length > 0;
+    setGuns(m);
   } catch (e) { $('codeNote').textContent = ''; $('codeStatus').textContent = 'Could not load: ' + e.message; }
 }
 $('codeCopy').onclick = async () => {

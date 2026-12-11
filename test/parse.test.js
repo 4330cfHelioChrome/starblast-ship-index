@@ -27,6 +27,16 @@ test('range reads pairs and single values', () => {
   assert.equal(range(undefined), null);
 });
 
+test('num takes the first number', () => {
+  assert.equal(require('../parse').num('7 ([[U-Series]] Team mode)'), 7);
+  assert.equal(require('../parse').num('1,200'), 1200);
+  assert.equal(require('../parse').num('x'), null);
+});
+
+test('range reads only the first line of a multi-mod value', () => {
+  assert.deepEqual(range('40/55 ([[Intrusion|Alien Intrusion]] mod)\nN/A ([[Battle Royale]])'), [40, 55]);
+});
+
 test('plain strips wiki markup', () => {
   assert.equal(plain("[[User:Someone|Someone]] and [[Other]] ''x''"), 'Someone and Other x');
 });

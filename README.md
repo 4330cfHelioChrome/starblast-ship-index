@@ -19,10 +19,11 @@ A static site on GitHub Pages. No server to run.
 - Ship pictures: thumbnails in the table and in the comparison, and a preview card (picture, tier, designer and all
   stats) when you hover a ship in the tree. The images are loaded from the wiki's image server (Fandom CDN) by the
   visitor's browser, not copied into this repository; a ship without a picture simply shows none.
-- **Ship editor code** for Vanilla ships: a `</>` button in the table and on the comparison chips opens the ship as
-  Starblast ship editor code (CoffeeScript), ready to copy. It is read live from the editor's own page when you press
-  the button, in your browser; nothing is stored on this site. Ships the editor does not list (H-Mercury, Toscain)
-  say so.
+- **Ship editor code**: a `</>` button in the table and on the comparison chips opens the ship as Starblast ship
+  editor code (CoffeeScript), ready to copy. It is read live from the original source when you press the button, in
+  your browser; nothing is stored on this site. Vanilla ships come from the ship editor's own page, the ships of
+  MCST, Nautic Series, U-Series, Alien Intrusion, Capture the Flag, DTM, SDC, Escalation and Racing from the mod's script
+  in the [Starblast Mods Archive](https://bhpsngum.github.io/starblast/mods/). A ship the source does not contain says so.
 - Stats are shown as base → fully upgraded (shield, shield regen, energy, energy regen, turning, acceleration,
   speed; mass is fixed).
 - Select up to four ships (click them in the tree, or tick them in the table) and compare them side by side. The
@@ -62,11 +63,17 @@ Fork the repository, then in Settings → Pages set Source to **GitHub Actions**
 
 ## How the editor code works
 
-The ship editor page (`starblast.data.neuronality.com/shipeditor/`) contains the vanilla ships as minified JS objects.
-The page cuts out the object of the ship, undoes the minifier (`!0`, `!1`, `arrayMult(...)`), reads it with JSON5 and
-converts it with js2coffee, the same way the Ship Mod Export code converter does (`return model = ...`). Both libraries
-are vendored in `vendor/` (MIT) and only loaded when a code button is pressed. If the editor page changes its format,
-the dialog says so instead of showing wrong code. Ships from other mods (Mod Archive scripts) are not covered yet.
+**Vanilla**: the ship editor page (`starblast.data.neuronality.com/shipeditor/`) contains the vanilla ships as minified
+JS objects. The page cuts out the ship's object, undoes the minifier (`!0`, `!1`, `arrayMult(...)`), reads it with JSON5
+and converts it with js2coffee, the same way the Ship Mod Export code converter does (`return model = ...`).
+
+**Mods**: the archive's `modsinfo.json` lists each mod with a link to its script. For a GitHub file link the page reads the raw
+script (GitHub allows that cross-origin), finds the ship by name among the `'{"name":...}'` ship strings the modding scripts
+keep, drops `typespec` and converts it the same way. Names are matched ignoring case, spaces and punctuation.
+
+Both libraries (json5, js2coffee; MIT) are vendored in `vendor/` and only loaded when a code button is pressed. If a source
+changes its format, the dialog says so instead of showing wrong code. Not covered: KEST (its script is on Pastebin, which does
+not allow reading it from another site), Battle Royale and SRC (no script file linked), and mods outside this site's sets.
 
 ## Limits
 

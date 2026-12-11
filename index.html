@@ -1,7 +1,7 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><title>Starblast Ship Index</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="images/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css"></head><body>
+<link rel="stylesheet" href="style.css"><script src="model.js"></script></head><body>
 <div class="wrap">
   <header class="mast"><h1><svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 5 26 25 16 20.5 6 25z" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/></svg>Starblast Ship Index</h1><span class="sync" id="meta"></span></header>
   <nav class="tabs" id="views" role="tablist" aria-label="View">
@@ -22,10 +22,20 @@
     and can differ from the game. Unofficial fan project, not affiliated with Starblast.io.</p>
 </div>
 <dialog id="codeDlg" class="codedlg" aria-labelledby="codeTitle">
-  <div class="dhead"><h2 id="codeTitle">Editor code</h2><button type="button" id="codeClose" class="dclose" aria-label="Close">×</button></div>
+  <div class="dhead"><h2 id="codeTitle">Ship</h2><button type="button" id="codeClose" class="dclose" aria-label="Close">×</button></div>
   <p class="dnote" id="codeNote"></p>
-  <textarea id="codeText" readonly spellcheck="false" wrap="off"></textarea>
-  <div class="dfoot"><span id="codeStatus" class="dim"></span><button type="button" id="codeCopy" class="dbtn">Copy</button></div>
+  <div class="dtabs" role="tablist" aria-label="Ship preview or code">
+    <button type="button" role="tab" id="tabModel" aria-selected="true" data-pane="model">3D model</button>
+    <button type="button" role="tab" id="tabCode" aria-selected="false" data-pane="code">Code</button>
+  </div>
+  <div id="paneModel" class="dpane" role="tabpanel">
+    <canvas id="modelCv" aria-label="3D preview of the ship; drag to rotate, scroll to zoom" tabindex="0"></canvas>
+    <div class="vbar"><span class="dim">Drag to rotate · scroll to zoom · <span class="legend-dot"></span> cannons</span>
+      <span class="vbtns"><button type="button" data-view="top">Top</button><button type="button" data-view="side">Side</button><button type="button" data-view="front">Front</button><button type="button" data-view="iso">3D</button></span></div>
+    <p class="dim vnote">Approximate preview: the shape follows the ship editor, the colours do not (game textures are not used).</p>
+  </div>
+  <div id="paneCode" class="dpane" role="tabpanel" hidden><textarea id="codeText" readonly spellcheck="false" wrap="off"></textarea></div>
+  <div class="dfoot"><span id="codeStatus" class="dim"></span><button type="button" id="codeCopy" class="dbtn">Copy code</button></div>
 </dialog>
 <div id="tip" class="tip" hidden role="tooltip"></div>
 <button type="button" id="fab" class="fab" hidden></button>
@@ -138,7 +148,7 @@ async function editorCode(name) {
   const ship = JSON5.parse(plain);
   delete ship.typespec;
   // same conversion as the Ship Mod Export code converter: the ship as CoffeeScript, starting with "return"
-  return 'return ' + js2coffee.build('model=' + JSON5.stringify(ship)).code;
+  return { ship, code: 'return ' + js2coffee.build('model=' + JSON5.stringify(ship)).code };
 }
 // Sets that have a script in the Starblast Mods Archive (bhpsngum.github.io/starblast/mods/): the archive entry name for each.
 const ARCHIVE_MODS = { mcst: 'Multi-Class Ship Tree', nautic: 'Nautic Series', useries: 'U-Series', alien: 'Alien Intrusion', ctf: 'Capture The Flag',
@@ -170,30 +180,114 @@ async function modShip(setId, name) {      // ship export code -> ship editor co
   if (!ship) return null;
   await Promise.all([loadScript('vendor/json5.min.js'), loadScript('vendor/js2coffee.js')]);
   const o = { ...ship }; delete o.typespec;
-  return { code: 'return ' + js2coffee.build('model=' + JSON5.stringify(o)).code, mod, raw };
+  return { ship: o, code: 'return ' + js2coffee.build('model=' + JSON5.stringify(o)).code, mod, raw };
 }
 const dlg = $('codeDlg');
+
+/* ---- 3D preview: the editor's geometry (model.js), drawn on a 2D canvas with a painter's algorithm ---- */
+const viewer = (() => {
+  const cv = $('modelCv'), ctx = cv.getContext('2d');
+  let model = null, pts = null, yaw = 0, pitch = 0.9, zoom = 1, drag = null, radius = 1, mid = [0, 0, 0];
+  const ACCENT = [88, 178, 196];
+  // panel colours by texture number: 31/63 are the "ship colour" textures, the rest greys of different brightness
+  const base = tex => (tex === 31 || tex === 63) ? ACCENT : (l => [l, l + 4, l + 10])(104 + ((tex * 37) % 7) * 9);
+  function load(m) {
+    model = m; pts = null;
+    if (!m || !m.bounds) return;
+    const { lo, hi } = m.bounds;
+    // scene axes: x = sideways, y = forward (the nose points up on screen from above), z = up
+    mid = [(lo[1] + hi[1]) / 2, -(lo[0] + hi[0]) / 2, (lo[2] + hi[2]) / 2];
+    radius = Math.max(.01, ...m.vertices.map(v => Math.hypot(v[1] - mid[0], -v[0] - mid[1], v[2] - mid[2])));
+  }
+  function size() {
+    const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+    const w = Math.max(1, Math.round(r.width * d)), h = Math.max(1, Math.round(r.height * d));
+    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+    return { w, h, d };
+  }
+  function draw() {
+    const { w, h } = size();
+    ctx.clearRect(0, 0, w, h);
+    if (!model || !model.bounds) { ctx.fillStyle = '#8a919d'; ctx.font = `${14 * (window.devicePixelRatio || 1)}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText('No model data for this ship', w / 2, h / 2); return; }
+    const sc = Math.min(w, h) * 0.5 / radius * zoom, cx = w / 2, cy = h / 2;
+    const cyw = Math.cos(yaw), syw = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+    // rotate about the vertical axis, then tilt the camera
+    const tr = (x, y, z) => { const x1 = x * cyw - y * syw, y1 = x * syw + y * cyw; return [x1, y1 * cp + z * sp, -y1 * sp + z * cp]; };
+    pts = model.vertices.map(v => tr(v[1] - mid[0], -v[0] - mid[1], v[2] - mid[2]));
+    const order = model.faces.map((f, i) => ({ f, z: (pts[f.i[0]][2] + pts[f.i[1]][2] + pts[f.i[2]][2]) / 3 }));
+    order.sort((a, b) => a.z - b.z);                       // far first
+    ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(.6, w / 900);
+    const L = [-.35, .55, .75], ll = Math.hypot(...L);
+    for (const { f } of order) {
+      const a = pts[f.i[0]], b = pts[f.i[1]], c = pts[f.i[2]];
+      const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+      let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      const nl = Math.hypot(nx, ny, nz) || 1;
+      const lit = Math.abs((nx * L[0] + ny * L[1] + nz * L[2]) / (nl * ll));   // two-sided: wings are thin sheets
+      const k = 0.35 + 0.65 * lit, col = base(f.tex);
+      const fill = `rgb(${Math.round(col[0] * k)},${Math.round(col[1] * k)},${Math.round(col[2] * k)})`;
+      ctx.beginPath();
+      ctx.moveTo(cx + a[0] * sc, cy - a[1] * sc); ctx.lineTo(cx + b[0] * sc, cy - b[1] * sc); ctx.lineTo(cx + c[0] * sc, cy - c[1] * sc); ctx.closePath();
+      ctx.fillStyle = fill; ctx.strokeStyle = fill; ctx.fill(); ctx.stroke();
+    }
+    ctx.fillStyle = '#e8eaee'; ctx.strokeStyle = '#0f1114';
+    for (const l of model.lasers) {                          // cannon positions
+      const p = tr(l[1] - mid[0], -l[0] - mid[1], l[2] - mid[2]);
+      ctx.beginPath(); ctx.arc(cx + p[0] * sc, cy - p[1] * sc, Math.max(2.5, w / 220), 0, 7); ctx.fill(); ctx.stroke();
+    }
+  }
+  const redraw = () => requestAnimationFrame(draw);
+  cv.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY }; cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener('pointermove', e => {
+    if (!drag) return;
+    yaw += (e.clientX - drag.x) * 0.01; pitch = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, pitch + (e.clientY - drag.y) * 0.01));
+    drag = { x: e.clientX, y: e.clientY }; redraw();
+  });
+  const end = () => { drag = null; };
+  cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+  cv.addEventListener('wheel', e => { e.preventDefault(); zoom = Math.max(.4, Math.min(6, zoom * Math.exp(-e.deltaY * 0.0015))); redraw(); }, { passive: false });
+  cv.addEventListener('dblclick', () => { zoom = 1; view('iso'); });
+  function view(name) {
+    ({ top: () => { yaw = 0; pitch = 0; }, side: () => { yaw = Math.PI / 2; pitch = Math.PI / 2; }, front: () => { yaw = Math.PI; pitch = Math.PI / 2; }, iso: () => { yaw = -0.5; pitch = 0.9; } })[name]();
+    redraw();
+  }
+  window.addEventListener('resize', () => { if (dlg.open) redraw(); });
+  return { show(m) { load(m); zoom = 1; view('iso'); }, view, redraw };
+})();
+document.querySelectorAll('.vbtns button').forEach(b => b.onclick = () => viewer.view(b.dataset.view));
+function pane(name) {
+  $('paneModel').hidden = name !== 'model'; $('paneCode').hidden = name !== 'code';
+  $('tabModel').setAttribute('aria-selected', String(name === 'model')); $('tabCode').setAttribute('aria-selected', String(name === 'code'));
+  $('codeCopy').hidden = name !== 'code';
+  if (name === 'model') viewer.redraw();
+}
+document.querySelectorAll('.dtabs button').forEach(b => b.onclick = () => pane(b.dataset.pane));
+
 async function openCode(setId, shipId) {
   const s = data.sets.flatMap(x => x.ships).find(x => x.set === setId && x.id === shipId); if (!s) return;
-  $('codeTitle').textContent = s.name + ' · ship editor code';
+  $('codeTitle').textContent = s.name;
   $('codeNote').textContent = 'Loading from the original source…';
   $('codeText').value = ''; $('codeStatus').textContent = 'Loading…'; $('codeCopy').disabled = true;
+  viewer.show(null);
   if (!dlg.open) dlg.showModal();
-  const how = 'Paste it into the ship editor\'s code pane, or save it as a .txt file and use Load ship.';
+  pane('model');
+  const how = 'Paste the code into the ship editor\'s code pane, or save it as a .txt file and use Load ship.';
   try {
-    let code, src;
+    let r, src;
     if (setId === 'vanilla') {
-      code = await editorCode(s.name);
+      r = await editorCode(s.name);
       src = 'Read live from the <a href="https://starblast.io/shipeditor/" target="_blank" rel="noopener">Starblast ship editor</a>. The model belongs to Neuronality.';
     } else {
-      const r = await modShip(setId, s.name);
-      code = r && r.code;
+      r = await modShip(setId, s.name);
       if (r) { const by = (r.mod.author || []).map(a => (a.name || [])[0]).filter(n => n && !n.startsWith('(')).join(', ');
         src = `Read live from the <a href="${esc(r.raw)}" target="_blank" rel="noopener">${esc(r.mod.name)} script</a> in the <a href="https://bhpsngum.github.io/starblast/mods/" target="_blank" rel="noopener">Starblast Mods Archive</a>${by ? ' (by ' + esc(by) + ')' : ''}. The ship belongs to its author.`; }
     }
-    if (code == null) { $('codeNote').textContent = ''; $('codeStatus').textContent = 'This ship was not found in ' + (setId === 'vanilla' ? 'the editor\'s ship list.' : 'the mod\'s script.'); return; }
+    if (!r) { $('codeNote').textContent = ''; $('codeStatus').textContent = 'This ship was not found in ' + (setId === 'vanilla' ? 'the editor\'s ship list.' : 'the mod\'s script.'); return; }
     $('codeNote').innerHTML = src + ' ' + how;
-    $('codeText').value = code; $('codeStatus').textContent = code.split('\n').length + ' lines'; $('codeCopy').disabled = false;
+    $('codeText').value = r.code; $('codeCopy').disabled = false;
+    const m = ShipModel.build(r.ship);
+    $('codeStatus').textContent = m.vertices.length ? `${m.vertices.length} vertices · ${m.faces.length} faces · ${r.code.split('\n').length} lines of code` : r.code.split('\n').length + ' lines of code';
+    viewer.show(m);
   } catch (e) { $('codeNote').textContent = ''; $('codeStatus').textContent = 'Could not load: ' + e.message; }
 }
 $('codeCopy').onclick = async () => {

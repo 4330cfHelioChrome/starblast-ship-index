@@ -279,10 +279,11 @@ const viewer = (() => {
   // Look taken from the wiki's ship pictures: a shot is a small bright pill (white core, ship-colour edge, about a seventh of the ship long)
   // inside a round, faint halo of the ship colour (laser type 2, as on the Pulse-Fighter, is still one shot). It leaves the gun fast and slows down (drag), so its distance after
   // `age` seconds is v0 * (1 - e^(-DRAG * age)) / DRAG. Speed is in ship lengths per second.
+  const SLREF = 2;   // sizes and speeds are in units of a 2-unit ship (Fly), the same for every ship, so a bigger ship has relatively smaller shots
   const LIFE = 1.1, LEN = .06, WID = .007, SPEEDK = 1.4, DRAG = 1.8, BOOST = 1.8;
   function shots(t) {                                    // -> segments [x1,y1,z1, x2,y2,z2, alpha, size, seed] in scene axes (head first); size grows with damage
     const out = []; if (!firing || !model || !model.guns || !model.bounds) return out;
-    const sl = Math.max(.05, model.bounds.hi[0] - model.bounds.lo[0]);
+    const sl = SLREF;
     model.guns.forEach((g, gi) => {
       const T = 1 / Math.max(.5, Math.min(20, g.rate)), tt = t;                                        // every gun with the same rate fires at the same moment
       const zf = Math.max(.5, Math.min(4.5, Math.sqrt((g.damage[0] + g.damage[1]) / 2 / 12)));   // damage 12 = normal size, 48 = double, capped at 4.5x
@@ -446,7 +447,7 @@ const viewer = (() => {
     if (sh.length) {                                         // shots: bars built on the CPU in clip space, added light
       if (!shotBuf) shotBuf = gl.createBuffer();
       const M = rot(), px = p => [(M[0] * p[0] + M[3] * p[1] + M[6] * p[2]) * uScale[0], (M[1] * p[0] + M[4] * p[1] + M[7] * p[2]) * uScale[1], -(M[2] * p[0] + M[5] * p[1] + M[8] * p[2]) * 0.5 / radius];
-      const V = [], sl = Math.max(.05, model.bounds.hi[0] - model.bounds.lo[0]);
+      const V = [], sl = SLREF;
       const pxu = Math.min(w, h) * 0.5 / radius * zoom;                                  // pixels per model unit
       const fh = Math.max(.6 * d, WID * sl * pxu * 1.6);                                 // (no big floor: shots grow and shrink with the zoom)                           // half-height of a trailing fragment: the same for every shot, big or small
       for (let i = 0; i < sh.length; i += 9) {

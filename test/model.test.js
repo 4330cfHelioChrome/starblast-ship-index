@@ -91,3 +91,13 @@ test('faces carry texture coordinates, and long thin bodies repeat the texture',
   const us = thin.faces.flatMap(f => f.uv.map(p => p[0]));
   assert.ok(Math.max(...us) > 1 || Math.min(...us) < 0 || us.some(v => v > 0.5), 'u is set');
 });
+
+test('body lasers become mirrored guns that fire forward', () => {
+  const m = ShipModel.build({ bodies: { g: { offset: { x: 30, y: -20, z: 0 }, position: { x: [0, 0], y: [-10, 10], z: [0, 0] },
+    width: [0, 5], height: [0, 5], laser: { damage: [5, 8], rate: 4, speed: [120, 180], number: 1, error: 0, angle: 0 } } } });
+  assert.equal(m.guns.length, 2);
+  assert.deepEqual(m.guns[0].d, [-1, 0, 0]);
+  assert.equal(m.guns[0].rate, 4);
+  assert.deepEqual(m.guns[0].p.map(x => Math.round(x * 100) / 100), [-.3, .3, 0]);
+  assert.equal(Math.round(m.guns[1].p[1] * 100) / 100, -.3);
+});

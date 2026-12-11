@@ -275,12 +275,12 @@ const viewer = (() => {
   /* shots: the ship's cannons fire forever at their own rate and speed. Stateless: the shot number k of a gun left at k * period,
      so the picture at time t follows from t alone (speed and sideways error are hashed from k). */
   let firing = false;
-  const hash = n => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+  const hash = n => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }, hashf = hash;
   // Look taken from the wiki's ship pictures: a shot is a small bright pill (white core, ship-colour edge, about a seventh of the ship long)
   // inside a round, faint halo of the ship colour (laser type 2, as on the Pulse-Fighter, is still one shot). It leaves the gun fast and slows down (drag), so its distance after
   // `age` seconds is v0 * (1 - e^(-DRAG * age)) / DRAG. Speed is in ship lengths per second.
   const LIFE = 1.1, LEN = .12, WID = .02, SPEEDK = 1.4, DRAG = 1.8, BOOST = 1.8;
-  function shots(t) {                                    // -> segments [x1,y1,z1, x2,y2,z2, alpha, size] in scene axes (head first); size grows with damage
+  function shots(t) {                                    // -> segments [x1,y1,z1, x2,y2,z2, alpha, size, seed] in scene axes (head first); size grows with damage
     const out = []; if (!firing || !model || !model.guns || !model.bounds) return out;
     const sl = Math.max(.05, model.bounds.hi[0] - model.bounds.lo[0]);
     model.guns.forEach((g, gi) => {
@@ -296,7 +296,7 @@ const viewer = (() => {
           for (const off of [0]) {
             const ox = -dy * off * WID * zf * 1.6 * sl, oy = dx * off * WID * zf * 1.6 * sl;
             const A = scene([g.p[0] + dx * head + ox, g.p[1] + dy * head + oy, g.p[2]]), B = scene([g.p[0] + dx * tail + ox, g.p[1] + dy * tail + oy, g.p[2]]);
-            out.push(...A, ...B, fade, zf);
+            out.push(...A, ...B, fade, zf, hash(id + 9.1));
           }
         }
       }
@@ -354,14 +354,18 @@ const viewer = (() => {
       `precision mediump float; varying vec2 vUv; varying float vA; varying float vG; uniform vec3 uCol;
       void main() {
         if (vA < 0.0) { float r = length(vUv); if (r > 1.0) discard; float f = 1.0 - r * r; float a = 0.3 * f * -vA; gl_FragColor = vec4(uCol * a, a); return; }
+        if (vG < 0.0) {                                                                   // a trailing fragment: a small rounded piece with a bright middle
+          float asp = -vG; vec2 f = abs(vUv) - vec2(asp - 0.8, 0.0); float sd = length(max(f, 0.0)) - 0.8;
+          float fb = 1.0 - smoothstep(-0.15, 0.15, sd), rm = length(vUv / vec2(asp, 1.0));
+          vec3 fc = uCol * fb * 0.9 + mix(uCol, vec3(1.0), 0.85) * (1.0 - smoothstep(0.0, 0.7, rm)) * fb + uCol * pow(1.0 - smoothstep(0.0, 2.6, length(vUv)), 2.0) * 0.45;
+          fc *= 1.3; gl_FragColor = vec4(fc * vA, clamp(max(fc.r, max(fc.g, fc.b)), 0.0, 1.0) * vA); return; }
         float bl = vG; vec2 p = vUv;
         vec2 q = abs(p) - vec2(bl - 0.6, 0.4); float sdf = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.6;
         float body = 1.0 - smoothstep(-0.1, 0.1, sdf);
         float rear = smoothstep(bl, -bl, p.x);                                       // 0 at the front, 1 at the rear
         float rc = length(p - vec2(-0.4 * bl, 0.0));
-        float core = 1.0 - smoothstep(0.9, 1.5, rc), bloom = pow(1.0 - smoothstep(0.0, 3.4, rc), 2.0) * 0.55;
-        float rd = length(p - vec2(-bl - 2.3, 0.0)), dotv = (1.0 - smoothstep(0.25, 0.5, rd)) * 0.9 + (1.0 - smoothstep(0.0, 1.5, rd)) * 0.18;
-        vec3 c = uCol * (0.55 + 0.35 * rear) * body * 0.8 + mix(uCol, vec3(1.0), 0.9) * core + uCol * bloom + mix(uCol, vec3(1.0), 0.6) * dotv;
+        float core = 1.0 - smoothstep(0.9, 1.5, rc), bloom = pow(1.0 - smoothstep(0.0, 3.4, rc), 2.0) * 0.7;
+        vec3 c = (uCol * (0.95 + 0.4 * rear) * body + mix(uCol, vec3(1.0), 0.9) * core + uCol * bloom) * 1.3;
         float a = clamp(max(c.r, max(c.g, c.b)), 0.0, 1.0) * vA; gl_FragColor = vec4(c * vA, a); }`);
   }
   let atlasTex = null;
@@ -443,17 +447,27 @@ const viewer = (() => {
       if (!shotBuf) shotBuf = gl.createBuffer();
       const M = rot(), px = p => [(M[0] * p[0] + M[3] * p[1] + M[6] * p[2]) * uScale[0], (M[1] * p[0] + M[4] * p[1] + M[7] * p[2]) * uScale[1], -(M[2] * p[0] + M[5] * p[1] + M[8] * p[2]) * 0.5 / radius];
       const V = [], sl = Math.max(.05, model.bounds.hi[0] - model.bounds.lo[0]);
-      for (let i = 0; i < sh.length; i += 8) {
-        const A = px(sh.slice(i, i + 3)), B = px(sh.slice(i + 3, i + 6)), zf = sh[i + 7];
+      const pxu = Math.min(w, h) * 0.5 / radius * zoom;                                  // pixels per model unit
+      const fh = Math.max(3 * d, 1.25 * WID * sl * pxu * 1.6);                           // half-height of a trailing fragment: the same for every shot, big or small
+      for (let i = 0; i < sh.length; i += 9) {
+        const A = px(sh.slice(i, i + 3)), B = px(sh.slice(i + 3, i + 6)), zf = sh[i + 7], seed = sh[i + 8];
         let ux = (A[0] - B[0]) * w / 2, uy = (A[1] - B[1]) * h / 2; const l = Math.hypot(ux, uy) || 1; ux /= l; uy /= l;
-        const hh = 0.8 * Math.max(3.2 * d * Math.sqrt(zf), WID * zf * sl * Math.min(w, h) * 0.5 / radius * zoom * 1.6);   // half-height of the flat body, in pixels
-        const nx = -uy, ny = ux, bl = Math.max(1.8, l / 2 / hh + 1);                                                      // body half-length in half-heights
+        const hh = Math.max(1.6 * d, 0.8 * WID * Math.pow(zf, 1.25) * sl * pxu * 1.6);   // half-height of the body: thin for a small shot, thick for a big one
+        const nx = -uy, ny = ux, bl = Math.max(1.8, l / 2 / hh + 1);                       // body half-length in half-heights
         const C = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2, (A[2] + B[2]) / 2], al = sh[i + 6];
-        const quad = (x0, x1, y0, y1, a, g) => { for (const [x, y] of [[x0, y0], [x1, y0], [x1, y1], [x0, y0], [x1, y1], [x0, y1]])
-          V.push(C[0] + (ux * x + nx * y) * hh * 2 / w, C[1] + (uy * x + ny * y) * hh * 2 / h, x, y, a, C[2], g); };
+        const quad = (off, unit, x0, x1, y0, y1, a, g) => { for (const [x, y] of [[x0, y0], [x1, y0], [x1, y1], [x0, y0], [x1, y1], [x0, y1]])
+          V.push(C[0] + (ux * (off + x * unit)) * 2 / w + nx * y * unit * 2 / w, C[1] + (uy * (off + x * unit)) * 2 / h + ny * y * unit * 2 / h, x, y, a, C[2], g); };
         const R = (l / 2 + hh) * 1.9 / hh;
-        quad(-R, R, -R, R, -al, 0);                                                                                       // halo (no edge)
-        quad(-bl - 3.6, bl + 1.2, -3.4, 3.4, al, bl);                                                                     // body, core, bloom and the trailing dot
+        quad(0, hh, -R, R, -R, R, -al, 0);                                                 // halo (no edge)
+        quad(0, hh, -bl - 1, bl + 1.2, -3.4, 3.4, al, bl);                                 // body, core and bloom
+        // trailing fragments: 2-4 irregular pieces, each its own size and gap; they stay the same size whatever the shot size, and start behind the glow
+        let back = l / 2 + Math.max(0, hh * 1.5 - l * .1) + fh * 1.2, n = 2 + Math.floor(seed * 3);
+        for (let k = 0; k < n; k++) {
+          const r1 = hashf(seed * 17 + k), r2 = hashf(seed * 31 + k * 5), asp = 1 + 1.2 * r1, sz = fh * (.5 + .7 * r2) * (1 - .12 * k);
+          back += sz * asp + fh * (.6 + 1.6 * hashf(seed * 53 + k * 3));
+          quad(-back, sz, -asp - 1.6, asp + 1.6, -3.2, 3.2, al * (1 - .18 * k), -asp);
+          back += sz * asp;
+        }
       }
       gl.useProgram(bprog);
       const sc3 = hsv(hue / 360, .6, 1).map(x => x / 255); gl.uniform3f(gl.getUniformLocation(bprog, 'uCol'), sc3[0], sc3[1], sc3[2]);
@@ -478,7 +492,7 @@ const viewer = (() => {
     const sh = firing ? shots(now / 1000) : [];
     const drawShots = behind => {                          // painter's order: a shot whose head is behind the middle of the ship goes under the hull
       ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
-      for (let i = 0; i < sh.length; i += 8) {
+      for (let i = 0; i < sh.length; i += 9) {
         const A = tr(sh.slice(i, i + 3)), B = tr(sh.slice(i + 3, i + 6));
         if ((A[2] + B[2]) / 2 < 0 !== behind) continue;
         const f = sh[i + 7], mx = cx + (A[0] + B[0]) / 2 * sc, my = cy - (A[1] + B[1]) / 2 * sc, R = (Math.hypot((A[0] - B[0]) * sc, (A[1] - B[1]) * sc) / 2 + Math.max(3, 3.5 * d) * Math.sqrt(f)) * 1.9;
@@ -489,7 +503,7 @@ const viewer = (() => {
         ctx.strokeStyle = `rgba(${ACCENT[0]},${ACCENT[1]},${ACCENT[2]},${.6 * al})`; ctx.lineWidth = hh * 1.6; ctx.stroke();          // flat body
         const rx = cx + B[0] * sc, ry = cy - B[1] * sc, ux = (A[0] - B[0]) * sc / L, uy = -(A[1] - B[1]) * sc / L;                  // the rear end and the flight direction on screen
         ctx.fillStyle = `rgba(255,255,255,${.95 * al})`; ctx.beginPath(); ctx.arc(rx + ux * L * .3, ry + uy * L * .3, hh * 1.4, 0, 7); ctx.fill();   // bright core
-        ctx.fillStyle = `rgba(255,255,255,${.7 * al})`; ctx.beginPath(); ctx.arc(rx - ux * hh * 3, ry - uy * hh * 3, hh * .45, 0, 7); ctx.fill();   // the dot behind
+        for (let k = 0, back = hh * 3.5; k < 2 + Math.floor(sh[i + 8] * 3); k++) { back += hash(sh[i + 8] * 31 + k) * hh * 2 + hh; ctx.fillStyle = `rgba(255,255,255,${.7 * al * (1 - .18 * k)})`; ctx.beginPath(); ctx.arc(rx - ux * back, ry - uy * back, Math.max(2, 2.2 * d) * (.6 + .6 * hash(sh[i + 8] * 17 + k)), 0, 7); ctx.fill(); }   // fragments behind
       }
       ctx.lineCap = 'butt'; ctx.globalCompositeOperation = 'source-over';
     };

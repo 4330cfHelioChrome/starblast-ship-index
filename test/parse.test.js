@@ -1,0 +1,59 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { range, plain, parseInfobox, toShip } = require('../parse');
+
+const page = `{{SameName|X}}
+{{Ship-Infobox
+|name=Advanced-Fighter
+|image=Advanced-Fighter.png
+|shieldc=200/350
+|shieldr=4/6
+|energyc=120/200
+|energyr=50/60
+|turning=30/50
+|acceleration=70/100
+|speed=70/80
+|tier=6
+|mass=400
+|designer=[[User:Someone|Someone]]
+}}
+The '''Advanced-Fighter''' is a ship.`;
+
+test('range reads pairs and single values', () => {
+  assert.deepEqual(range('200/350'), [200, 350]);
+  assert.deepEqual(range('400'), [400, 400]);
+  assert.equal(range(''), null);
+  assert.equal(range('abc'), null);
+  assert.equal(range(undefined), null);
+});
+
+test('plain strips wiki markup', () => {
+  assert.equal(plain("[[User:Someone|Someone]] and [[Other]] ''x''"), 'Someone and Other x');
+});
+
+test('parseInfobox finds the fields', () => {
+  const f = parseInfobox(page);
+  assert.equal(f.shieldc, '200/350');
+  assert.equal(f.tier, '6');
+  assert.equal(parseInfobox('no infobox here'), null);
+});
+
+test('toShip builds a ship', () => {
+  const s = toShip('Advanced-Fighter', page, 'vanilla');
+  assert.equal(s.name, 'Advanced-Fighter');
+  assert.equal(s.tier, 6);
+  assert.deepEqual(s.stats.shield, [200, 350]);
+  assert.deepEqual(s.stats.mass, [400, 400]);
+  assert.equal(s.designer, 'Someone');
+  assert.equal(s.link, 'https://starblast.fandom.com/wiki/Advanced-Fighter');
+});
+
+test('toShip skips pages with a missing stat', () => {
+  assert.equal(toShip('X', page.replace('|speed=70/80\n', ''), 'vanilla'), null);
+  assert.equal(toShip('X', page.replace('|tier=6\n', ''), 'vanilla'), null);
+});
+
+test('MCST suffix is removed from the title when the infobox has no name', () => {
+  const s = toShip('A-Speedster (MCST)', page.replace('|name=Advanced-Fighter\n', ''), 'mcst');
+  assert.equal(s.name, 'A-Speedster');
+});

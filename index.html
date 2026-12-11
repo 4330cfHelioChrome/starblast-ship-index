@@ -29,7 +29,7 @@
     <button type="button" role="tab" id="tabCode" aria-selected="false" data-pane="code">Code</button>
   </div>
   <div id="paneModel" class="dpane" role="tabpanel">
-    <canvas id="modelCv" aria-label="3D preview of the ship; drag to rotate, scroll to zoom" tabindex="0"></canvas>
+    <div class="cvwrap"><canvas id="modelCv" aria-label="3D preview of the ship; drag to rotate, scroll to zoom" tabindex="0"></canvas><p id="modelEmpty" class="cvempty" hidden>No 3D data for this ship</p></div>
     <div class="vbar"><span class="dim">Drag to rotate · scroll to zoom · <span class="legend-dot"></span> cannons</span>
       <span class="vbtns"><button type="button" data-view="top">Top</button><button type="button" data-view="side">Side</button><button type="button" data-view="front">Front</button><button type="button" data-view="iso">3D</button></span></div>
     <p class="dim vnote">Approximate preview: the shape follows the ship editor, the colours do not (game textures are not used).</p>
@@ -184,58 +184,124 @@ async function modShip(setId, name) {      // ship export code -> ship editor co
 }
 const dlg = $('codeDlg');
 
-/* ---- 3D preview: the editor's geometry (model.js), drawn on a 2D canvas with a painter's algorithm ---- */
+/* ---- 3D preview: the editor's geometry (model.js) drawn with WebGL (depth buffer, so surfaces never show through each other);
+   a plain 2D canvas with sorted triangles is the fallback when WebGL is not available ---- */
 const viewer = (() => {
-  const cv = $('modelCv'), ctx = cv.getContext('2d');
-  let model = null, pts = null, yaw = 0, pitch = 0.9, zoom = 1, drag = null, radius = 1, mid = [0, 0, 0];
+  const cv = $('modelCv');
+  const gl = cv.getContext('webgl', { antialias: true, alpha: true, premultipliedAlpha: false });
+  const ctx = gl ? null : cv.getContext('2d');
+  let model = null, yaw = 0, pitch = 0.9, zoom = 1, drag = null, radius = 1, mid = [0, 0, 0], buf = null;
   const ACCENT = [88, 178, 196];
   // panel colours by texture number: 31/63 are the "ship colour" textures, the rest greys of different brightness
   const base = tex => (tex === 31 || tex === 63) ? ACCENT : (l => [l, l + 4, l + 10])(104 + ((tex * 37) % 7) * 9);
+  const LIGHT = [-.35, .55, .75], LL = Math.hypot(...LIGHT);
+
+  // scene axes: x = sideways, y = forward (the nose points up on screen from above), z = up
+  const scene = v => [v[1] - mid[0], -v[0] - mid[1], v[2] - mid[2]];
   function load(m) {
-    model = m; pts = null;
+    model = m; buf = null;
     if (!m || !m.bounds) return;
     const { lo, hi } = m.bounds;
-    // scene axes: x = sideways, y = forward (the nose points up on screen from above), z = up
     mid = [(lo[1] + hi[1]) / 2, -(lo[0] + hi[0]) / 2, (lo[2] + hi[2]) / 2];
-    radius = Math.max(.01, ...m.vertices.map(v => Math.hypot(v[1] - mid[0], -v[0] - mid[1], v[2] - mid[2])));
+    radius = Math.max(.01, ...m.vertices.map(v => Math.hypot(...scene(v))));
   }
+
+  /* WebGL */
+  let prog = null, pprog = null;
+  function compile(vs, fs) {
+    const mk = (t, src) => { const sh = gl.createShader(t); gl.shaderSource(sh, src); gl.compileShader(sh); if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh)); return sh; };
+    const p = gl.createProgram(); gl.attachShader(p, mk(gl.VERTEX_SHADER, vs)); gl.attachShader(p, mk(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+    return p;
+  }
+  function initGL() {
+    prog = compile(`attribute vec3 aPos; attribute vec3 aNor; attribute vec3 aCol;
+      uniform mat3 uRot; uniform vec2 uScale; uniform float uDepth; varying vec3 vCol; varying vec3 vNor;
+      void main() { vec3 p = uRot * aPos; vNor = uRot * aNor; vCol = aCol;
+        gl_Position = vec4(p.x * uScale.x, p.y * uScale.y, -p.z * uDepth, 1.0); }`,
+      `precision mediump float; varying vec3 vCol; varying vec3 vNor; uniform vec3 uLight;
+      void main() { float lit = abs(dot(normalize(vNor), uLight)); gl_FragColor = vec4(vCol * (0.35 + 0.65 * lit), 1.0); }`);
+    pprog = compile(`attribute vec3 aPos; uniform mat3 uRot; uniform vec2 uScale; uniform float uDepth; uniform float uSize;
+      void main() { vec3 p = uRot * aPos; gl_Position = vec4(p.x * uScale.x, p.y * uScale.y, -p.z * uDepth - 0.01, 1.0); gl_PointSize = uSize; }`,
+      `precision mediump float; void main() { vec2 d = gl_PointCoord - 0.5; float r = length(d);
+        if (r > 0.5) discard; gl_FragColor = r > 0.36 ? vec4(0.06, 0.07, 0.08, 1.0) : vec4(0.91, 0.92, 0.93, 1.0); }`);
+  }
+  function upload() {
+    const pos = [], nor = [], col = [];
+    for (const f of model.faces) {
+      const a = scene(model.vertices[f.i[0]]), b = scene(model.vertices[f.i[1]]), c = scene(model.vertices[f.i[2]]);
+      const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+      let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
+      const k = base(f.tex);
+      for (const p of [a, b, c]) { pos.push(p[0], p[1], p[2]); nor.push(nx, ny, nz); col.push(k[0] / 255, k[1] / 255, k[2] / 255); }
+    }
+    const mkb = arr => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.STATIC_DRAW); return b; };
+    const lp = []; for (const l of model.lasers) lp.push(...scene(l));
+    buf = { pos: mkb(pos), nor: mkb(nor), col: mkb(col), n: pos.length / 3, lasers: lp.length ? mkb(lp) : null, nl: lp.length / 3 };
+  }
+  const rot = () => {
+    const c = Math.cos(yaw), s = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+    return [c, cp * s, -sp * s, -s, cp * c, -sp * c, 0, sp, cp];          // column-major: tilt after turn
+  };
   function size() {
     const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1;
     const w = Math.max(1, Math.round(r.width * d)), h = Math.max(1, Math.round(r.height * d));
     if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
     return { w, h, d };
   }
-  function draw() {
-    const { w, h } = size();
-    ctx.clearRect(0, 0, w, h);
-    if (!model || !model.bounds) { ctx.fillStyle = '#8a919d'; ctx.font = `${14 * (window.devicePixelRatio || 1)}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText('No model data for this ship', w / 2, h / 2); return; }
+  function drawGL() {
+    const { w, h, d } = size();
+    gl.viewport(0, 0, w, h); gl.clearColor(0.027, 0.031, 0.039, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    if (!model || !model.bounds || !model.faces.length) return empty(w, h, d);
+    if (!prog) initGL();
+    if (!buf) upload();
+    const sc = Math.min(w, h) * 0.5 / radius * zoom, uScale = [sc / (w / 2), sc / (h / 2)], R = new Float32Array(rot());
+    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS);
+    gl.useProgram(prog);
+    gl.uniformMatrix3fv(gl.getUniformLocation(prog, 'uRot'), false, R);
+    gl.uniform2fv(gl.getUniformLocation(prog, 'uScale'), uScale);
+    gl.uniform1f(gl.getUniformLocation(prog, 'uDepth'), 0.5 / radius);
+    gl.uniform3f(gl.getUniformLocation(prog, 'uLight'), LIGHT[0] / LL, LIGHT[1] / LL, LIGHT[2] / LL);
+    for (const [name, b] of [['aPos', buf.pos], ['aNor', buf.nor], ['aCol', buf.col]]) {
+      const loc = gl.getAttribLocation(prog, name); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 3, gl.FLOAT, false, 0, 0);
+    }
+    gl.drawArrays(gl.TRIANGLES, 0, buf.n);
+    if (buf.lasers) {                                        // cannon positions
+      gl.useProgram(pprog);
+      gl.uniformMatrix3fv(gl.getUniformLocation(pprog, 'uRot'), false, R);
+      gl.uniform2fv(gl.getUniformLocation(pprog, 'uScale'), uScale);
+      gl.uniform1f(gl.getUniformLocation(pprog, 'uDepth'), 0.5 / radius);
+      gl.uniform1f(gl.getUniformLocation(pprog, 'uSize'), Math.max(6, 7 * d));
+      const loc = gl.getAttribLocation(pprog, 'aPos'); gl.bindBuffer(gl.ARRAY_BUFFER, buf.lasers); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 3, gl.FLOAT, false, 0, 0);
+      gl.drawArrays(gl.POINTS, 0, buf.nl);
+      gl.disableVertexAttribArray(loc);
+    }
+  }
+
+  /* 2D fallback: triangles sorted far to near */
+  function draw2D() {
+    const { w, h, d } = size();
+    ctx.clearRect(0, 0, w, h); ctx.fillStyle = '#07080a'; ctx.fillRect(0, 0, w, h);
+    if (!model || !model.bounds || !model.faces.length) return empty(w, h, d);
     const sc = Math.min(w, h) * 0.5 / radius * zoom, cx = w / 2, cy = h / 2;
-    const cyw = Math.cos(yaw), syw = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
-    // rotate about the vertical axis, then tilt the camera
-    const tr = (x, y, z) => { const x1 = x * cyw - y * syw, y1 = x * syw + y * cyw; return [x1, y1 * cp + z * sp, -y1 * sp + z * cp]; };
-    pts = model.vertices.map(v => tr(v[1] - mid[0], -v[0] - mid[1], v[2] - mid[2]));
-    const order = model.faces.map((f, i) => ({ f, z: (pts[f.i[0]][2] + pts[f.i[1]][2] + pts[f.i[2]][2]) / 3 }));
-    order.sort((a, b) => a.z - b.z);                       // far first
+    const M = rot(), tr = p => [M[0] * p[0] + M[3] * p[1] + M[6] * p[2], M[1] * p[0] + M[4] * p[1] + M[7] * p[2], M[2] * p[0] + M[5] * p[1] + M[8] * p[2]];
+    const pts = model.vertices.map(v => tr(scene(v)));
+    const order = model.faces.map(f => ({ f, z: (pts[f.i[0]][2] + pts[f.i[1]][2] + pts[f.i[2]][2]) / 3 })).sort((a, b) => a.z - b.z);
     ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(.6, w / 900);
-    const L = [-.35, .55, .75], ll = Math.hypot(...L);
     for (const { f } of order) {
       const a = pts[f.i[0]], b = pts[f.i[1]], c = pts[f.i[2]];
       const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
-      let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-      const nl = Math.hypot(nx, ny, nz) || 1;
-      const lit = Math.abs((nx * L[0] + ny * L[1] + nz * L[2]) / (nl * ll));   // two-sided: wings are thin sheets
-      const k = 0.35 + 0.65 * lit, col = base(f.tex);
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, nl = Math.hypot(nx, ny, nz) || 1;
+      const k = 0.35 + 0.65 * Math.abs((nx * LIGHT[0] + ny * LIGHT[1] + nz * LIGHT[2]) / (nl * LL)), col = base(f.tex);
       const fill = `rgb(${Math.round(col[0] * k)},${Math.round(col[1] * k)},${Math.round(col[2] * k)})`;
-      ctx.beginPath();
-      ctx.moveTo(cx + a[0] * sc, cy - a[1] * sc); ctx.lineTo(cx + b[0] * sc, cy - b[1] * sc); ctx.lineTo(cx + c[0] * sc, cy - c[1] * sc); ctx.closePath();
+      ctx.beginPath(); ctx.moveTo(cx + a[0] * sc, cy - a[1] * sc); ctx.lineTo(cx + b[0] * sc, cy - b[1] * sc); ctx.lineTo(cx + c[0] * sc, cy - c[1] * sc); ctx.closePath();
       ctx.fillStyle = fill; ctx.strokeStyle = fill; ctx.fill(); ctx.stroke();
     }
     ctx.fillStyle = '#e8eaee'; ctx.strokeStyle = '#0f1114';
-    for (const l of model.lasers) {                          // cannon positions
-      const p = tr(l[1] - mid[0], -l[0] - mid[1], l[2] - mid[2]);
-      ctx.beginPath(); ctx.arc(cx + p[0] * sc, cy - p[1] * sc, Math.max(2.5, w / 220), 0, 7); ctx.fill(); ctx.stroke();
-    }
+    for (const l of model.lasers) { const p = tr(scene(l)); ctx.beginPath(); ctx.arc(cx + p[0] * sc, cy - p[1] * sc, Math.max(3, 3.5 * d), 0, 7); ctx.fill(); ctx.stroke(); }
   }
+  const empty = () => {};                                    // nothing to draw: the canvas stays blank
+  const draw = () => { gl ? drawGL() : draw2D(); };
   const redraw = () => requestAnimationFrame(draw);
   cv.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY }; cv.setPointerCapture(e.pointerId); });
   cv.addEventListener('pointermove', e => {
@@ -252,7 +318,7 @@ const viewer = (() => {
     redraw();
   }
   window.addEventListener('resize', () => { if (dlg.open) redraw(); });
-  return { show(m) { load(m); zoom = 1; view('iso'); }, view, redraw };
+  return { show(m) { load(m); zoom = 1; view('iso'); }, view, redraw, webgl: !!gl };
 })();
 document.querySelectorAll('.vbtns button').forEach(b => b.onclick = () => viewer.view(b.dataset.view));
 function pane(name) {
@@ -268,7 +334,7 @@ async function openCode(setId, shipId) {
   $('codeTitle').textContent = s.name;
   $('codeNote').textContent = 'Loading from the original source…';
   $('codeText').value = ''; $('codeStatus').textContent = 'Loading…'; $('codeCopy').disabled = true;
-  viewer.show(null);
+  viewer.show(null); $('modelEmpty').hidden = true;
   if (!dlg.open) dlg.showModal();
   pane('model');
   const how = 'Paste the code into the ship editor\'s code pane, or save it as a .txt file and use Load ship.';
@@ -287,7 +353,7 @@ async function openCode(setId, shipId) {
     $('codeText').value = r.code; $('codeCopy').disabled = false;
     const m = ShipModel.build(r.ship);
     $('codeStatus').textContent = m.vertices.length ? `${m.vertices.length} vertices · ${m.faces.length} faces · ${r.code.split('\n').length} lines of code` : r.code.split('\n').length + ' lines of code';
-    viewer.show(m);
+    viewer.show(m); $('modelEmpty').hidden = m.faces.length > 0;
   } catch (e) { $('codeNote').textContent = ''; $('codeStatus').textContent = 'Could not load: ' + e.message; }
 }
 $('codeCopy').onclick = async () => {

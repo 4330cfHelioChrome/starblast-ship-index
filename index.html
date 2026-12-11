@@ -16,7 +16,7 @@
   <section id="treeView"><div class="treewrap" id="tree"></div><p class="hint" id="treeHint"></p></section>
   <div class="scroll" id="tableView" hidden><table id="ships"><thead></thead><tbody></tbody></table></div>
   <section id="compare" class="compare" hidden aria-live="polite"></section>
-  <p class="foot">Stats are shown as base → fully upgraded. Select up to 4 ships to compare. Upgrade paths come from the wiki's ship tables and may be incomplete for MCST. Data comes from the
+  <p class="foot">Stats are shown as base → fully upgraded. Select up to 4 ships to compare. Upgrade paths come from the wiki's ship tables and may be incomplete. Data comes from the
     <a href="https://starblast.fandom.com" target="_blank" rel="noopener">Starblast Wiki</a> (community-edited, CC BY-SA)
     and can differ from the game. Unofficial fan project, not affiliated with Starblast.io.</p>
 </div>
@@ -113,7 +113,11 @@ function layoutTree(ships) {
 let lay = null;
 const stat = (s, k) => { const [a, b] = s.stats[k]; return a === b ? b : `${a}→${b}`; };
 function renderTree() {
-  const ships = cur().filter(s => !curSet().classes.length || (s.cls || []).includes(cls));
+  const inSet = cur().filter(s => !curSet().classes.length || (s.cls || []).includes(cls));
+  // ships with no known upgrade path in either direction would float around alone: they stay in the table only
+  const ids = new Set(inSet.map(s => s.id)), linked = new Set();
+  for (const s of inSet) for (const t of s.to) { const c = inSet.find(x => x.id === t); if (ids.has(t) && c.tier === s.tier + 1) { linked.add(s.id); linked.add(t); } }
+  const ships = inSet.filter(s => linked.has(s.id));
   if (!ships.length) { $('tree').innerHTML = '<p class="empty">No ships.</p>'; lay = null; return; }
   const n = new Set(ships.map(x => x.tier)).size, room = $('tree').clientWidth || 1100;
   NW = Math.max(112, Math.min(158, Math.floor((room - PAD * 2 - (n - 1) * GX) / n)));
@@ -129,7 +133,8 @@ function renderTree() {
       return `<button type="button" class="node" data-id="${esc(s.id)}" style="left:${p.x}px;top:${p.y}px;width:${NW}px;height:${NH}px"
         title="${esc(s.name)} · tier ${s.tier}${s.designer ? ' · ' + esc(s.designer) : ''}&#10;Shield ${stat(s, 'shield')} · Energy ${stat(s, 'energy')}&#10;Speed ${stat(s, 'speed')} · Turning ${stat(s, 'turning')} · Mass ${s.stats.mass[1]}">${esc(s.name)}</button>`; }).join('')}
   </div>`;
-  $('treeHint').textContent = 'Hover a ship to trace its upgrade paths. Click it to add it to the comparison.';
+  const left = inSet.length - ships.length;
+  $('treeHint').textContent = 'Hover a ship to trace its upgrade paths. Click it to add it to the comparison.' + (left ? ` ${left} ship${left === 1 ? ' has' : 's have'} no known upgrade path and only appear${left === 1 ? 's' : ''} in the table.` : '');
   syncTree();
 }
 // which ships/edges are on the lines through a node (everything it can upgrade to and everything leading to it)

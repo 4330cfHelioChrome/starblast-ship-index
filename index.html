@@ -162,16 +162,17 @@ const canCode = s => s.set === 'vanilla' || !!archiveOf(s.set);
 const codeBtn = s => `<button type="button" class="codebtn" data-code="${esc(s.id)}" data-set="${esc(s.set)}" title="Ship editor code" aria-label="Ship editor code for ${esc(s.name)}">&lt;/&gt;</button>`;
 const squash = n => String(n).toLowerCase().replace(/[^a-z0-9]/g, '');
 let archive = null; const scriptCache = {};
-async function archiveMod(setId) {          // the archive entry and the raw URL of its script (GitHub file links only)
+async function archiveMod(setId) {          // the archive entry, and the raw URL of its script when the archive links a GitHub file
   if (!archive) { const r = await fetch(ARCHIVE_URL); if (!r.ok) throw new Error('the mods archive answered HTTP ' + r.status); archive = await r.json(); }
   const mod = archive.find(m => m.name === archiveOf(setId));
   if (!mod) throw new Error('the mod is not in the archive list any more');
   const m = /^https:\/\/github\.com\/([^/]+)\/([^/]+)\/(?:blob|tree)\/(.+)$/.exec(mod.link.url || '');
-  if (!m) throw new Error('the archive links this mod to a page, not to a script file');
-  return { mod, raw: `https://raw.githubusercontent.com/${m[1]}/${m[2]}/${m[3]}` };
+  return { mod, raw: m ? `https://raw.githubusercontent.com/${m[1]}/${m[2]}/${m[3]}` : null };
 }
-async function modShip(setId, name) {      // ship export code -> ship editor code, from the mod's script
-  const { mod, raw } = await archiveMod(setId);
+async function modShip(setId, ship) {      // ship export code -> ship editor code, from the mod's script
+  const { mod, raw: archiveRaw } = await archiveMod(setId);
+  const raw = ship.src || archiveRaw;       // ships of repository mods carry the file they were found in
+  if (!raw) throw new Error('the archive links this mod to a page, not to a script file');
   if (!scriptCache[raw]) {
     const r = await fetch(raw); if (!r.ok) throw new Error('GitHub answered HTTP ' + r.status + ' for the script');
     const text = await r.text(), ships = new Map();
@@ -180,10 +181,10 @@ async function modShip(setId, name) {      // ship export code -> ship editor co
     if (!ships.size) throw new Error('no ships found in the script (its format may have changed)');
     scriptCache[raw] = ships;
   }
-  const ship = scriptCache[raw].get(squash(name));
-  if (!ship) return null;
+  const found = scriptCache[raw].get(squash(ship.name)) || scriptCache[raw].get(squash(ship.id));
+  if (!found) return null;
   await Promise.all([loadScript('vendor/json5.min.js'), loadScript('vendor/js2coffee.js')]);
-  const o = { ...ship }; delete o.typespec;
+  const o = { ...found }; delete o.typespec;
   return { ship: o, code: 'return ' + js2coffee.build('model=' + JSON5.stringify(o)).code, mod, raw };
 }
 const dlg = $('codeDlg');
@@ -348,7 +349,7 @@ async function openCode(setId, shipId) {
       r = await editorCode(s.name);
       src = 'Read live from the <a href="https://starblast.io/shipeditor/" target="_blank" rel="noopener">Starblast ship editor</a>. The model belongs to Neuronality.';
     } else {
-      r = await modShip(setId, s.name);
+      r = await modShip(setId, s);
       if (r) { const by = (r.mod.author || []).map(a => (a.name || [])[0]).filter(n => n && !n.startsWith('(')).join(', ');
         src = `Read live from the <a href="${esc(r.raw)}" target="_blank" rel="noopener">${esc(r.mod.name)} script</a> in the <a href="https://bhpsngum.github.io/starblast/mods/" target="_blank" rel="noopener">Starblast Mods Archive</a>${by ? ' (by ' + esc(by) + ')' : ''}. The ship belongs to its author.`; }
     }

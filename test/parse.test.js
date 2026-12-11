@@ -74,6 +74,11 @@ test('toShip builds a ship', () => {
   assert.equal(s.link, 'https://starblast.fandom.com/wiki/Advanced-Fighter');
 });
 
+test('toShip drops options after the image file name', () => {
+  const s = toShip('X', page.replace('|image=Advanced-Fighter.png', '|image=Fly.png|border'), 'vanilla');
+  assert.equal(s.image, 'Fly.png');
+});
+
 test('toShip skips pages with a missing stat', () => {
   assert.equal(toShip('X', page.replace('|speed=70/80\n', ''), 'vanilla'), null);
   assert.equal(toShip('X', page.replace('|tier=6\n', ''), 'vanilla'), null);

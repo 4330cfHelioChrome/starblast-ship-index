@@ -55,11 +55,11 @@ function tables(wikitext) {
   });
 }
 
-// -> { "Ship title": ["Target title", ...] } for every table that has "Ship Name" and "Upgrades To" columns
+// -> { "Ship title": ["Target title", ...] } for every table that has "Ship Name" (or "Name") and "Upgrades To" columns
 function upgradeEdges(wikitext) {
   const edges = {};
   for (const tb of tables(wikitext)) {
-    const nameCol = tb.headers.findIndex(h => /ship name/.test(h)), toCol = tb.headers.findIndex(h => /upgrades to/.test(h));
+    const nameCol = tb.headers.findIndex(h => /^(ship )?name$/.test(h)), toCol = tb.headers.findIndex(h => /upgrades to/.test(h));
     if (nameCol < 0 || toCol < 0) continue;
     for (const r of tb.rows) {
       const from = linkTargets(r[nameCol] || '')[0];

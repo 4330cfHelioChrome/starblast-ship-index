@@ -82,14 +82,20 @@ const id = s => s.set + ':' + s.id;
 const val = (s, k) => k === 'name' ? s.name : k === 'tier' ? s.tier : s.stats[k][1];
 
 function renderBar() {
-  const btn = s => `<button data-s="${s.id}" class="${s.id === set ? 'active' : ''}" aria-pressed="${s.id === set}">${esc(s.name)}</button>`;
-  const withTree = data.sets.filter(hasTree), flat = data.sets.filter(s => !hasTree(s));
+  // mods in the game's rotation now come first (data.sets[i].live, from build time); the sort is stable, so the old order holds within each group
+  const liveFirst = l => l.slice().sort((x, y) => (y.live === true) - (x.live === true));
+  const btn = s => `<button data-s="${s.id}" class="${s.id === set ? 'active' : ''}" aria-pressed="${s.id === set}"${s.live ? ' title="In service in the game now"' : ''}>${esc(s.name)}</button>`;
+  const sets = liveFirst(data.sets), withTree = sets.filter(hasTree), flat = sets.filter(s => !hasTree(s));
+  const opt = x => `<option value="${x.id}" ${x.id === set ? 'selected' : ''}>${esc(x.name)}${x.ships ? ` (${x.ships.length})` : ''}</option>`;
+  const grouped = (l, f) => data.sets.some(x => x.live !== undefined)
+    ? [[true, 'In service now'], [false, 'Other / retired']].map(([v, t]) => { const g = l.filter(x => !!x.live === v); return g.length ? `<optgroup label="${t}">${g.map(f).join('')}</optgroup>` : ''; }).join('')
+    : l.map(f).join('');
   $('sets').innerHTML = withTree.map(btn).join('');
   const more = $('moreSel');
   more.hidden = !flat.length;
-  more.innerHTML = `<option value="">More mods…</option>` + flat.map(x => `<option value="${x.id}" ${x.id === set ? 'selected' : ''}>${esc(x.name)} (${x.ships.length})</option>`).join('');
+  more.innerHTML = `<option value="">More mods…</option>` + grouped(flat, opt);
   more.classList.toggle('active', flat.some(x => x.id === set));
-  $('setSel').innerHTML = data.sets.map(s => `<option value="${s.id}" ${s.id === set ? 'selected' : ''}>${esc(s.name)}</option>`).join('');
+  $('setSel').innerHTML = grouped(sets, x => `<option value="${x.id}" ${x.id === set ? 'selected' : ''}>${esc(x.name)}</option>`);
   const sn = curSet();
   $('setNote').hidden = !sn.note;
   $('setNoteBody').innerHTML = sn.note ? esc(sn.note.replace(/^Stats only:\s*/, '')) + (sn.noteLink ? ` <a href="${esc(sn.noteLink)}" target="_blank" rel="noopener">Open the source</a>` : '') : '';
@@ -323,7 +329,7 @@ const viewer = (() => {
     bprog = compile(`attribute vec3 aPos; attribute float aA; uniform mat3 uRot; uniform vec2 uScale; uniform float uDepth; uniform float uSize; varying float vA;
       void main() { vec3 p = uRot * aPos; vA = aA; gl_Position = vec4(p.x * uScale.x, p.y * uScale.y, -p.z * uDepth, 1.0); gl_PointSize = uSize; }`,
       `precision mediump float; varying float vA; uniform vec3 uCol;
-      void main() { float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard; float g = (1.0 - r) * vA * 1.4; gl_FragColor = vec4(mix(uCol, vec3(1.0), 0.55 * (1.0 - r)) * g, g); }`);
+      void main() { float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard; float g = (1.0 - r) * vA * 1.4; gl_FragColor = vec4(mix(uCol, vec3(1.0), 0.25 * (1.0 - r)) * g, g); }`);
     pprog = compile(`attribute vec3 aPos; uniform mat3 uRot; uniform vec2 uScale; uniform float uDepth; uniform float uSize;
       void main() { vec3 p = uRot * aPos; gl_Position = vec4(p.x * uScale.x, p.y * uScale.y, -p.z * uDepth - 0.01, 1.0); gl_PointSize = uSize; }`,
       `precision mediump float; void main() { vec2 d = gl_PointCoord - 0.5; float r = length(d);
@@ -410,7 +416,7 @@ const viewer = (() => {
       gl.uniform2fv(gl.getUniformLocation(bprog, 'uScale'), uScale);
       gl.uniform1f(gl.getUniformLocation(bprog, 'uDepth'), 0.5 / radius);
       gl.uniform1f(gl.getUniformLocation(bprog, 'uSize'), Math.max(12, 12 * d));
-      const sc3 = hsv(hue / 360, .5, 1).map(x => x / 255); gl.uniform3f(gl.getUniformLocation(bprog, 'uCol'), sc3[0], sc3[1], sc3[2]);
+      const sc3 = hsv(hue / 360, .9, 1).map(x => x / 255); gl.uniform3f(gl.getUniformLocation(bprog, 'uCol'), sc3[0], sc3[1], sc3[2]);
       gl.bindBuffer(gl.ARRAY_BUFFER, shotBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(sh), gl.DYNAMIC_DRAW);
       const l1 = gl.getAttribLocation(bprog, 'aPos'), l2 = gl.getAttribLocation(bprog, 'aA');
       gl.enableVertexAttribArray(l1); gl.vertexAttribPointer(l1, 3, gl.FLOAT, false, 16, 0);

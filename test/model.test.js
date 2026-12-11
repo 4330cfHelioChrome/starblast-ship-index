@@ -59,3 +59,15 @@ test('broken data gives an empty model instead of an error', () => {
   assert.equal(m.vertices.length, 0);
   assert.equal(m.bounds, null);
 });
+
+test('a ring is swept round the length axis and closes on itself', () => {
+  const m = build({ tori: { r: { segments: 12, section_segments: 6, radius: 100, offset: { x: 0, y: 0, z: 0 }, position: { x: [0], y: [0], z: [0] },
+    width: [10], height: [10], texture: [4] } } });
+  assert.equal(m.vertices.length, 13 * 6);
+  assert.equal(m.faces.length, 12 * 6 * 2);
+  assert.ok(m.faces.every(f => f.part === 'ring'));
+  // radius 1.0 plus the cross-section (0.1) in the plane across the ship: |sideways|, |up| stay within 1.1
+  assert.ok(m.bounds.hi[1] <= 1.1 + 1e-9 && m.bounds.lo[1] >= -1.1 - 1e-9);
+  assert.ok(m.bounds.hi[2] > 0.9 && m.bounds.lo[2] < -0.9, 'the ring goes right round');
+  assert.ok(m.bounds.hi[0] <= 0.1 + 1e-9, 'its thickness runs along the length axis');
+});

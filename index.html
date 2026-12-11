@@ -284,7 +284,7 @@ const viewer = (() => {
   // inside a round, faint halo of the ship colour (laser type 2, as on the Pulse-Fighter, is still one shot). It leaves the gun fast and slows down (drag), so its distance after
   // `age` seconds is v0 * (1 - e^(-DRAG * age)) / DRAG. Speed is in ship lengths per second.
   const SLREF = 2;   // sizes and speeds are in units of a 2-unit ship (Fly), the same for every ship, so a bigger ship has relatively smaller shots
-  const LIFE = 1.1, LEN = .14, WID = .018, SPEEDK = 1.4, DRAG = .8, BOOST = 1.2;
+  const LIFE = 1.1, LEN = .14, WID = .018, SPEEDK = 2.1, DRAG = .8, BOOST = 1.2;
   function shots(t) {                                    // -> segments [x1,y1,z1, x2,y2,z2, alpha, size, seed] in scene axes (head first); size grows with damage
     const out = []; if (!firing || !model || !model.guns || !model.bounds) return out;
     const sl = SLREF;
@@ -304,7 +304,7 @@ const viewer = (() => {
           for (const off of [0]) {
             const ox = -dy * off * WID * zf * 1.6 * sl, oy = dx * off * WID * zf * 1.6 * sl;
             const A = scene([g.p[0] + dx * head + ox, g.p[1] + dy * head + oy, g.p[2]]), B = scene([g.p[0] + dx * tail + ox, g.p[1] + dy * tail + oy, g.p[2]]);
-            out.push(...A, ...B, fade, zf, hash(id + 9.1));
+            out.push(...A, ...B, fade, zf, hash(id + 9.1), age / LIFE);
           }
         }
       }
@@ -457,8 +457,8 @@ const viewer = (() => {
       const V = [], sl = SLREF;
       const pxu = Math.min(w, h) * 0.5 / radius * zoom;                                  // pixels per model unit
       const fh = Math.max(.6 * d, WID * sl * pxu * 1.6);                                 // (no big floor: shots grow and shrink with the zoom)                           // half-height of a trailing fragment: the same for every shot, big or small
-      for (let i = 0; i < sh.length; i += 9) {
-        const A = px(sh.slice(i, i + 3)), B = px(sh.slice(i + 3, i + 6)), zf = sh[i + 7], seed = sh[i + 8];
+      for (let i = 0; i < sh.length; i += 10) {
+        const A = px(sh.slice(i, i + 3)), B = px(sh.slice(i + 3, i + 6)), zf = sh[i + 7], seed = sh[i + 8], life = sh[i + 9];
         let ux = (A[0] - B[0]) * w / 2, uy = (A[1] - B[1]) * h / 2; const l = Math.hypot(ux, uy) || 1; ux /= l; uy /= l;
         const hh = Math.max(.6 * d, 0.8 * WID * Math.pow(zf, 1.5) * sl * pxu * 1.6);   // half-height of the body: thin for a small shot, thick for a big one
         const nx = -uy, ny = ux, bl = Math.max(1, l / 2 / hh + 1);                       // seen end-on the body shortens to a round dot                       // body half-length in half-heights
@@ -470,11 +470,13 @@ const viewer = (() => {
         quad(0, hh, -R, R, -R, R, -al, 0);                                                 // halo (no edge)
         quad(0, hh, -bl - 1, bl + 1.2, -3.4, 3.4, al, bl);                                 // body, core and bloom
         // trailing fragments: 2-4 irregular pieces, each its own size and gap; they stay the same size whatever the shot size, and start behind the glow
-        let back = l / 2 + Math.max(hh * .6, hh * 1.5 - l * .1) + fh * .3, n = 2 + Math.floor(seed * 2);
+        let back = l / 2 + Math.max(hh * .6, hh * 1.5 - l * .1) + fh * .25, n = 2 + Math.floor(seed * 3);
+        // pieces shed behind the shot: each smaller and fainter than the one before, a little off the line, and they trail further as the shot ages
+        const lag = 1 + .6 * life;
         for (let k = 0; k < n; k++) {
-          const asp = 1.1 + .7 * hashf(seed * 17 + k), sz = fh * (.8 - .18 * k) * (.85 + .3 * hashf(seed * 31 + k * 5));
-          back += sz * asp + fh * (.15 + .45 * hashf(seed * 53 + k * 3));                 // small gaps: the pieces hang on to the shot
-          quad(-back, sz, -asp - 1.6, asp + 1.6, -3.2, 3.2, al * (1 - .22 * k), -asp);
+          const sz = fh * Math.pow(.82, k) * (.85 + .3 * hashf(seed * 31 + k * 5)), asp = 1 + .5 * hashf(seed * 17 + k) + .1 * k;
+          back += (sz * asp + fh * (.3 + .25 * k + .3 * hashf(seed * 53 + k * 3))) * lag * (k ? 1 : .6);
+          quad(-back, sz, -asp - 1.6, asp + 1.6, -3.2 + (hashf(seed * 7 + k) - .5) * .7, 3.2 + (hashf(seed * 7 + k) - .5) * .7, al * Math.pow(.78, k), -asp);
           back += sz * asp;
         }
       }
@@ -501,7 +503,7 @@ const viewer = (() => {
     const sh = firing ? shots(now / 1000) : [];
     const drawShots = behind => {                          // painter's order: a shot whose head is behind the middle of the ship goes under the hull
       ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
-      for (let i = 0; i < sh.length; i += 9) {
+      for (let i = 0; i < sh.length; i += 10) {
         const A = tr(sh.slice(i, i + 3)), B = tr(sh.slice(i + 3, i + 6));
         if ((A[2] + B[2]) / 2 < 0 !== behind) continue;
         const f = sh[i + 7], mx = cx + (A[0] + B[0]) / 2 * sc, my = cy - (A[1] + B[1]) / 2 * sc, R = (Math.hypot((A[0] - B[0]) * sc, (A[1] - B[1]) * sc) / 2 + Math.max(3, 3.5 * d) * Math.sqrt(f)) * 1.9;
@@ -512,7 +514,7 @@ const viewer = (() => {
         ctx.strokeStyle = `rgba(${ACCENT[0]},${ACCENT[1]},${ACCENT[2]},${.6 * al})`; ctx.lineWidth = hh * 1.6; ctx.stroke();          // flat body
         const rx = cx + B[0] * sc, ry = cy - B[1] * sc, ux = (A[0] - B[0]) * sc / L, uy = -(A[1] - B[1]) * sc / L;                  // the rear end and the flight direction on screen
         ctx.fillStyle = `rgba(255,255,255,${.95 * al})`; ctx.beginPath(); ctx.arc(rx + ux * L * .3, ry + uy * L * .3, hh * 1.4, 0, 7); ctx.fill();   // bright core
-        for (let k = 0, back = hh * 2.5; k < 2 + Math.floor(sh[i + 8] * 2); k++) { back += hash(sh[i + 8] * 31 + k) * hh + hh * .6; ctx.fillStyle = `rgba(255,255,255,${.7 * al * (1 - .18 * k)})`; ctx.beginPath(); ctx.arc(rx - ux * back, ry - uy * back, Math.max(2, 2.2 * d) * (.6 + .6 * hash(sh[i + 8] * 17 + k)), 0, 7); ctx.fill(); }   // fragments behind
+        for (let k = 0, back = hh * 2.5; k < 3 + Math.floor(sh[i + 8] * 3); k++) { back += hash(sh[i + 8] * 31 + k) * hh + hh * .6; ctx.fillStyle = `rgba(255,255,255,${.7 * al * (1 - .18 * k)})`; ctx.beginPath(); ctx.arc(rx - ux * back, ry - uy * back, Math.max(2, 2.2 * d) * (.6 + .6 * hash(sh[i + 8] * 17 + k)), 0, 7); ctx.fill(); }   // fragments behind
       }
       ctx.lineCap = 'butt'; ctx.globalCompositeOperation = 'source-over';
     };

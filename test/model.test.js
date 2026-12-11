@@ -71,3 +71,14 @@ test('a ring is swept round the length axis and closes on itself', () => {
   assert.ok(m.bounds.hi[2] > 0.9 && m.bounds.lo[2] < -0.9, 'the ring goes right round');
   assert.ok(m.bounds.hi[0] <= 0.1 + 1e-9, 'its thickness runs along the length axis');
 });
+
+test('a propeller body gets six flame quads behind its rear, two sets when mirrored', () => {
+  const b = JSON.parse(JSON.stringify(ship.bodies)); b.main.propeller = true; b.main.width = [0, 20, 10]; b.main.height = [0, 10, 6];
+  const m = build({ bodies: b });
+  assert.equal(m.flames.length, 6);
+  const maxL = Math.max(...m.flames.flat().map(p => p[0]));
+  assert.ok(maxL > 0.5, 'the flame reaches behind the rear section (y = 50 -> 0.5)');
+  b.main.offset.x = 30;
+  assert.equal(build({ bodies: b }).flames.length, 12);
+  assert.equal(build({ bodies: ship.bodies }).flames.length, 0, 'no propeller, no flame');
+});

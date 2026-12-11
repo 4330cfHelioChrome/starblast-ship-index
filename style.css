@@ -256,7 +256,7 @@ footer a.gh:hover { color: var(--text); }
 /* ship colour control: swatches, a slider with the colour range as its track, and a readout */
 .huebox { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; margin-top: 12px; padding: 10px 12px; border: 1px solid var(--line2); background: var(--panel); }
 .huelbl { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--dim); }
-.swatches { display: inline-flex; gap: 6px; }
+.swatches { display: inline-flex; flex-wrap: wrap; gap: 6px; max-width: 100%; }
 .swatches button { width: 22px; height: 22px; padding: 0; border: 1px solid var(--line2); background: var(--sw); cursor: pointer; }
 .swatches button:hover { border-color: var(--text); }
 .swatches button[aria-pressed=true] { outline: 2px solid var(--text); outline-offset: 2px; border-color: var(--bg); }

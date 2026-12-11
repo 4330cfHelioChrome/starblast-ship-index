@@ -222,6 +222,7 @@ async function main() {
     delete s.image;
   }
   console.log(`Thumbnails: ${withImg} of ${sets.reduce((a, s) => a + s.ships.length, 0)} ships`);
+  await markCode(sets);
   await markLive(sets);
   fs.rmSync('dist', { recursive: true, force: true });
   fs.mkdirSync('dist', { recursive: true });
@@ -235,6 +236,36 @@ async function main() {
   copyDir('vendor', 'dist/vendor');
   if (fs.existsSync('images')) copyDir('images', 'dist/images');
   console.log('Wrote dist/ (' + sets.map(s => `${s.name} ${s.ships.length}`).join(', ') + ')');
+}
+
+// Which ships have code to show: a ship gets `code: true` when its name is in the mod's script (the file the Mods Archive links to) or,
+// for vanilla ships, in the ship editor page; `false` when the script is there but the ship is not in it. If a script cannot be read the
+// flag stays unset and the page falls back to "the set has a script". Ships found in a script (script-based sets) always have code.
+const squash = n => String(n).toLowerCase().replace(/[^a-z0-9]/g, '');
+async function markCode(sets) {
+  try {
+    const scriptSets = new Set(SCRIPT_SETS.map(x => x.id));
+    for (const st of sets) if (scriptSets.has(st.id) && st.archive) for (const sh of st.ships) sh.code = true;
+    const editor = await getText('https://starblast.data.neuronality.com/shipeditor/index.html');
+    const vanilla = new Set([...editor.matchAll(/\.add\(\{name:"([^"]+)"/g)].map(m => squash(m[1])));
+    const van = sets.find(x => x.id === 'vanilla');
+    if (van && vanilla.size) for (const sh of van.ships) sh.code = vanilla.has(squash(sh.name)) || vanilla.has(squash(sh.id));
+    const archive = JSON.parse(await getText(ARCHIVE_URL)), cache = new Map();
+    const names = async raw => {
+      if (!cache.has(raw)) { try { cache.set(raw, new Set(scriptShips(await getText(raw)).map(o => squash(o.name)))); } catch (e) { cache.set(raw, null); } }
+      return cache.get(raw);
+    };
+    for (const st of sets) {
+      if (!st.archive || scriptSets.has(st.id) || st.id === 'vanilla') continue;
+      const mod = archive.find(m => m.name === st.archive), raw = mod && rawUrl(mod.link && mod.link.url);
+      if (!mod) continue;
+      const have = raw && await names(raw);
+      if (raw && !have) continue;                              // script not readable now: leave the flag unset
+      for (const sh of st.ships) sh.code = !!(have && (have.has(squash(sh.name)) || have.has(squash(sh.id))));
+    }
+    const n = sets.reduce((a, st) => a + st.ships.filter(x => x.code === false).length, 0);
+    console.log(`Code check: ${n} ship(s) without code`);
+  } catch (e) { console.warn('code check skipped (' + e.message + ')'); }
 }
 
 // Which sets are in the game's own mod rotation right now: starblast.io/modsinfo.json lists every official mod with an `active` flag.

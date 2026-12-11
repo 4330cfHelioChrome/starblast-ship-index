@@ -213,3 +213,9 @@ th.c-code, td.c-code { width: 1%; padding-left: 4px; cursor: default; }
 .cvwrap { position: relative; }
 .cvempty { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: var(--dim); font-size: 14px; pointer-events: none; }
 .cvempty[hidden] { display: none; }
+
+.more-select { background: var(--panel); border: 1px solid var(--line2); color: var(--dim); font: inherit; padding: 3px 8px; border-radius: 0; cursor: pointer; }
+.more-select:hover { color: var(--text); border-color: var(--dim); }
+.more-select.active { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+.more-select[hidden] { display: none; }
+@media (max-width: 760px) { .more-select { display: none; } }

@@ -177,11 +177,17 @@
         number: Math.max(1, Math.min(8, num(l.number, 1))), error: num(l.error, 0), type: num(l.type, 1) });
     };
     for (const l of list(ship.lasers)) gun(num(l.x), num(l.y), num(l.z), l, 1);
+    // a body's own `angle` turns it about its offset, so its gun points that way (Odyssey's side guns with angle 180 fire backwards);
+    // the mirrored twin turns the opposite way
     for (const key in (ship.bodies || {})) {
       const b = ship.bodies[key]; if (!b || !b.laser) continue;
       const off = Object.assign({ x: 0, y: 0, z: 0 }, b.offset), P = b.position || {};
-      const x = num(off.x) + num(list(P.x)[0]), y = num(off.y) + num(list(P.y)[0]), z = num(off.z) + num(list(P.z)[0]);
-      gun(x, y, z, b.laser, 1); if (num(off.x) !== 0) gun(-x, y, z, b.laser, -1);
+      const x0 = num(list(P.x)[0]), y0 = num(list(P.y)[0]), z = num(off.z) + num(list(P.z)[0]);
+      for (const side of num(off.x) !== 0 ? [1, -1] : [1]) {
+        const ba = side * Math.PI / 180 * num(b.angle), lx = side * x0, ly = y0;
+        const bx = side * num(off.x) + lx * Math.cos(ba) - ly * Math.sin(ba), by = num(off.y) + lx * Math.sin(ba) + ly * Math.cos(ba);
+        gun(bx, by, z, Object.assign({}, b.laser, { angle: num(b.angle) + num(b.laser.angle) }), side);
+      }
     }
     const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
     for (const p of m.vertices) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], p[k]); hi[k] = Math.max(hi[k], p[k]); }

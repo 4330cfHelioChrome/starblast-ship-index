@@ -12,8 +12,10 @@ A static site on GitHub Pages. No server to run.
   four classes (Fighter, Heavy, Speedster, Support).
 - **Table view**: sort by any column, filter by tier. The best value in each column of the current list is
   highlighted.
-- Five ship sets: **Vanilla**, **MCST** (Multi-Class Ship Tree), **Nautic Series**, **U-Series** and **Alien Intrusion**.
-  Search by name or designer.
+- Thirteen ship sets. With an upgrade tree: **Vanilla**, **MCST** (Multi-Class Ship Tree), **Nautic Series**,
+  **U-Series**, **Alien Intrusion** and **KEST**. Without one (ships are picked per match, so only the table is shown):
+  **Battle Royale**, **Capture the Flag**, **Destroy the Mothership**, **SDC**, **SRC**, **Racing** (old mod) and
+  **Escalation** (old mod). Search by name or designer. On phones the sets are a drop-down list.
 - Stats are shown as base → fully upgraded (shield, shield regen, energy, energy regen, turning, acceleration,
   speed; mass is fixed).
 - Select up to four ships (click them in the tree, or tick them in the table) and compare them side by side. The
@@ -53,8 +55,8 @@ Fork the repository, then in Settings → Pages set Source to **GitHub Actions**
 
 ## Limits
 
-- Five sets for now. Others (Racing, Battle Royale, CTF, DTM...) can be added to `SETS` in `build.js` once their
-  pages are checked.
+- The Prototypes mod is not included (no ship category on the wiki, and the mod was removed). Pages that do not
+  list all eight stats (for example Sunder, Zarion) are skipped. More sets can be added to `SETS` in `build.js`.
 - Stats and upgrade paths are whatever the wiki says at build time. Vanilla, Nautic Series and U-Series paths check out (every
   ship leads to the next tier, links only go up one tier); some MCST paths are missing or odd because the class pages are edited by hand, so the tree
   only draws links between adjacent tiers.

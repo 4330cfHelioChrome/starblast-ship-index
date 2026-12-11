@@ -39,6 +39,11 @@ const SCRIPT_SETS = [
   { id: 'piranha', name: 'Piranha Mod', archive: 'Piranha Mod', min: 3 },
   { id: 'rumble', name: 'Rumble', archive: 'Rumble', min: 2 },
   { id: 'megarumble', name: 'Mega Rumble', archive: 'Mega Rumble', min: 2 },
+  // mods kept in a repository: the archive only links the repository, so the script files are named here
+  { id: 'aow', name: 'Alpha Orionis War', archive: 'Alpha Orionis War', min: 60,
+    files: ['AOW BETA (I).js', 'AOW MU (II).js', 'AOW PI (III).js', 'AOW EPSILON(IV).js', 'AOW ACAMAR (VIII).js'].map(f => `GoldmanAerospace/AOW/master/${f}`) },
+  { id: 'starfleet', name: 'Starfleet', archive: 'Starfleet', min: 10, files: ['InterdictorSD/starfleetships-public/master/Alliance-Mod-alpha'] },
+  { id: 'anarchy', name: 'Anarchy', archive: 'Anarchy Mod', min: 20, files: ['MALEFOR27/Anarchy/master/starblast-mod_Anarchy_v1.5.txt'] },
 ];
 // GitHub file link -> raw file URL (same rule as the page)
 const rawUrl = u => { const m = /^https:\/\/github\.com\/([^/]+)\/([^/]+)\/(?:blob|tree)\/(.+)$/.exec(u || ''); return m ? `https://raw.githubusercontent.com/${m[1]}/${m[2]}/${m[3]}` : null; };
@@ -178,17 +183,22 @@ async function main() {
   const archive = JSON.parse(await getText(ARCHIVE_URL));
   for (const set of SCRIPT_SETS) {
     const mod = archive.find(m => m.name === set.archive);
-    const raw = mod && rawUrl(mod.link && mod.link.url);
-    if (!raw) throw new Error(`${set.name}: "${set.archive}" has no script file in the Mods Archive any more`);
+    // one script (found through the archive) or several named files of a repository
+    let sources;
+    if (set.files) sources = set.files.map(f => { const [owner, repo, branch, ...path] = f.split('/'), p = path.join('/');
+      return { raw: `https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${p.split('/').map(encodeURIComponent).join('/')}`, link: `https://github.com/${owner}/${repo}/blob/${branch}/${p.split('/').map(encodeURIComponent).join('/')}` }; });
+    else { const raw = mod && rawUrl(mod.link && mod.link.url);
+      if (!raw) throw new Error(`${set.name}: "${set.archive}" has no script file in the Mods Archive any more`);
+      sources = [{ raw, link: mod.link.url }]; }
     const seen = new Set(), ships = [];
     let skipped = 0;
-    for (const o of scriptShips(await getText(raw))) {
-      const s = shipFromScript(o, set.id, mod.link.url);
+    for (const src of sources) for (const o of scriptShips(await getText(src.raw))) {
+      const s = shipFromScript(o, set.id, src.link);
       if (!s) { skipped++; continue; }
-      if (seen.has(s.id)) continue;           // a script can list a ship twice
-      seen.add(s.id); s.to = []; ships.push(s);
+      if (seen.has(s.id)) continue;           // a script can list a ship twice, and seasons share ships
+      seen.add(s.id); s.to = []; if (set.files) s.src = src.raw; ships.push(s);
     }
-    console.log(`${set.name}: ${ships.length} ships from the script, ${skipped} without full stats`);
+    console.log(`${set.name}: ${ships.length} ships from ${sources.length} script(s), ${skipped} without full stats`);
     if (ships.length < set.min) throw new Error(`${set.name}: only ${ships.length} ships found (expected at least ${set.min}); keeping the previous deploy`);
     ships.sort((a, b) => a.tier - b.tier || a.name.localeCompare(b.name));
     sets.push({ id: set.id, name: set.name, archive: set.archive, classes: [], ships });

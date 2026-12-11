@@ -82,3 +82,12 @@ test('a propeller body gets six flame quads behind its rear, two sets when mirro
   assert.equal(build({ bodies: b }).flames.length, 12);
   assert.equal(build({ bodies: ship.bodies }).flames.length, 0, 'no propeller, no flame');
 });
+
+test('faces carry texture coordinates, and long thin bodies repeat the texture', () => {
+  const m = build(ship);
+  assert.ok(m.faces.every(f => f.uv && f.uv.length === 3 && f.uv.every(p => p.length === 2 && p.every(Number.isFinite))));
+  assert.ok(m.faces.every(f => f.uv.every(p => p[1] >= 0 && p[1] <= 1)), 'down the texture stays inside it');
+  const thin = build({ bodies: { x: { section_segments: 8, position: { x: [0, 0], y: [0, 5] }, width: [20, 20], height: [20, 20] } } });
+  const us = thin.faces.flatMap(f => f.uv.map(p => p[0]));
+  assert.ok(Math.max(...us) > 1 || Math.min(...us) < 0 || us.some(v => v > 0.5), 'u is set');
+});

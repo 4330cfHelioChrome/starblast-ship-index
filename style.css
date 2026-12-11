@@ -1,0 +1,90 @@
+/* IBM Plex Sans (SIL Open Font License, see vendor/fonts), served from this site. Latin and Latin Extended only;
+   other characters fall back to the system fonts in --sans. */
+@font-face { font-family: "IBM Plex Sans"; font-style: normal; font-weight: 400; font-display: swap;
+  src: url(vendor/fonts/ibm-plex-sans-latin-400-normal.woff2) format("woff2");
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: "IBM Plex Sans"; font-style: normal; font-weight: 600; font-display: swap;
+  src: url(vendor/fonts/ibm-plex-sans-latin-600-normal.woff2) format("woff2");
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: "IBM Plex Sans"; font-style: normal; font-weight: 700; font-display: swap;
+  src: url(vendor/fonts/ibm-plex-sans-latin-700-normal.woff2) format("woff2");
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: "IBM Plex Sans"; font-style: normal; font-weight: 400; font-display: swap;
+  src: url(vendor/fonts/ibm-plex-sans-latin-ext-400-normal.woff2) format("woff2");
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family: "IBM Plex Sans"; font-style: normal; font-weight: 600; font-display: swap;
+  src: url(vendor/fonts/ibm-plex-sans-latin-ext-600-normal.woff2) format("woff2");
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family: "IBM Plex Sans"; font-style: normal; font-weight: 700; font-display: swap;
+  src: url(vendor/fonts/ibm-plex-sans-latin-ext-700-normal.woff2) format("woff2");
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF; }
+
+:root {
+  color-scheme: dark;
+  --bg: #0f1114; --panel: #16191e; --line: #22262d; --line2: #343a44;
+  --text: #e8eaee; --dim: #8a919d; --accent: #e8eaee; --ok: #7ab8a3; --bad: #d59590;
+  /* data palette: one place for every chart colour (the charts read these at start-up) */
+  /* muted on purpose: saturation about 30-45%, so the charts stay calm on the dark background */
+  --c-america: #8ba4c6; --c-europe: #7cb6a6; --c-asia: #ceb288;   /* regions */
+  --c-total: #e8eaee; --c-violet: #b2a4cc;                          /* totals, single series, peak line */
+  --c-coral: #cc938e; --c-slate: #a0a8b1;                           /* any further region, low markers */
+  --sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans KR", "Malgun Gothic", sans-serif;
+}
+* { box-sizing: border-box; }
+html { background: var(--bg); overflow-y: scroll; scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: var(--line2) var(--bg); }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: var(--bg); }
+::-webkit-scrollbar-thumb { background: var(--line2); border: 2px solid var(--bg); border-radius: 6px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 var(--sans); }
+a { color: var(--text); text-decoration: underline; text-decoration-color: var(--line2); text-underline-offset: 3px; }
+a:hover { text-decoration-color: var(--text); }
+.wrap { padding: 28px 32px 60px; }
+.mast { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-bottom: 14px; border-bottom: 1px solid var(--line2); }
+.mast h1 { margin: 0; font-size: 24px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
+.sync, .dim { color: var(--dim); font-size: 12px; }
+.bar { display: flex; gap: 10px 16px; align-items: center; flex-wrap: wrap; padding: 14px 0; }
+.opts { display: flex; gap: 4px; flex-wrap: wrap; }
+.opts button { background: none; border: 1px solid var(--line2); color: var(--dim); font: inherit; padding: 3px 11px; cursor: pointer; }
+.opts button:hover { color: var(--text); border-color: var(--dim); }
+.opts button.active { color: var(--bg); background: var(--accent); border-color: var(--accent); }
+input[type=search] { margin-left: auto; background: var(--panel); border: 1px solid var(--line2); color: var(--text); font: inherit; padding: 4px 10px; width: 220px; border-radius: 0; }
+input[type=search]::placeholder { color: var(--dim); }
+button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 9px 12px; text-align: left; white-space: nowrap; border-bottom: 1px solid var(--line); }
+th { font-weight: 400; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--dim); cursor: pointer; user-select: none; border-bottom-color: var(--line2); }
+th.on { color: var(--text); }
+th.c-pick, td.c-pick { width: 1%; padding-right: 0; cursor: default; }
+.r { text-align: right; }
+td.top { color: var(--ok); font-weight: 600; }
+tr.sel td { background: var(--panel); }
+td.c-name { font-weight: 600; position: sticky; left: 0; background: var(--bg); }
+tr.sel td.c-name { background: var(--panel); }
+td.c-name .dim { font-weight: 400; }
+.empty { color: var(--dim); text-align: center; padding: 28px; }
+input[type=checkbox] { width: 16px; height: 16px; accent-color: #e8eaee; cursor: pointer; }
+.compare { border: 1px solid var(--line2); background: var(--panel); padding: 14px 16px; margin: 0 0 16px; }
+.compare[hidden] { display: none; }
+.chips { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+.chip { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--line2); padding: 3px 4px 3px 10px; font-size: 13px; }
+.chip i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+.chip button, .clear { background: none; border: 0; color: var(--dim); font: inherit; cursor: pointer; padding: 0 6px; }
+.chip button:hover, .clear:hover { color: var(--text); }
+.clear { margin-left: auto; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; }
+.row { display: grid; grid-template-columns: 110px 1fr; gap: 12px; padding: 6px 0; border-top: 1px solid var(--line); align-items: center; }
+.lab { color: var(--dim); font-size: 12px; letter-spacing: .1em; text-transform: uppercase; }
+.bars { display: grid; gap: 4px; }
+.bar2 { display: flex; align-items: center; gap: 10px; }
+.fill { display: block; height: 9px; min-width: 2px; position: relative; opacity: .9; }
+.fill .base { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(15,17,20,.55); }
+.num { font-size: 12px; color: var(--text); white-space: nowrap; }
+.foot { color: var(--dim); font-size: 12px; max-width: 80ch; margin: 22px 0 0; }
+@media (max-width: 640px) {
+  .wrap { padding: 20px 14px 44px; }
+  .mast h1 { font-size: 17px; letter-spacing: .1em; }
+  input[type=search] { margin-left: 0; width: 100%; }
+  .opts button { padding: 8px 12px; font-size: 14px; }
+  .row { grid-template-columns: 1fr; gap: 4px; }
+  th, td { padding: 10px 9px; }
+}

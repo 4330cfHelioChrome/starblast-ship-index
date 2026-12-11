@@ -360,12 +360,12 @@ const viewer = (() => {
           vec3 fc = uCol * fb * 0.9 + mix(uCol, vec3(1.0), 0.85) * (1.0 - smoothstep(0.0, 0.7, rm)) * fb + uCol * pow(1.0 - smoothstep(0.0, 2.6, length(vUv)), 2.0) * 0.45;
           fc *= 1.3; gl_FragColor = vec4(fc * vA, clamp(max(fc.r, max(fc.g, fc.b)), 0.0, 1.0) * vA); return; }
         float bl = vG; vec2 p = vUv;
-        vec2 q = abs(p) - vec2(bl - 0.6, 0.4); float sdf = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.6;
-        float body = 1.0 - smoothstep(-0.1, 0.1, sdf);
+        float cr = length(vec2(max(abs(p.x) - (bl - 1.0), 0.0), p.y));                  // a capsule: round ends, round across
+        float body = 1.0 - smoothstep(0.9, 1.0, cr), tube = sqrt(max(1.0 - cr * cr, 0.0));   // tube: bright in the middle, darker at the edges
         float rear = smoothstep(bl, -bl, p.x);                                       // 0 at the front, 1 at the rear
         float rc = length(p - vec2(-0.4 * bl, 0.0));
         float core = 1.0 - smoothstep(0.9, 1.5, rc), bloom = pow(1.0 - smoothstep(0.0, 3.4, rc), 2.0) * 0.7;
-        vec3 c = (uCol * (0.95 + 0.4 * rear) * body + mix(uCol, vec3(1.0), 0.9) * core + uCol * bloom) * 1.3;
+        vec3 c = (uCol * (0.6 + 0.7 * tube) * (0.9 + 0.3 * rear) * body + vec3(0.7) * pow(tube, 4.0) * body + mix(uCol, vec3(1.0), 0.9) * core + uCol * bloom) * 1.5;
         float a = clamp(max(c.r, max(c.g, c.b)), 0.0, 1.0) * vA; gl_FragColor = vec4(c * vA, a); }`);
   }
   let atlasTex = null;
@@ -448,15 +448,16 @@ const viewer = (() => {
       const M = rot(), px = p => [(M[0] * p[0] + M[3] * p[1] + M[6] * p[2]) * uScale[0], (M[1] * p[0] + M[4] * p[1] + M[7] * p[2]) * uScale[1], -(M[2] * p[0] + M[5] * p[1] + M[8] * p[2]) * 0.5 / radius];
       const V = [], sl = Math.max(.05, model.bounds.hi[0] - model.bounds.lo[0]);
       const pxu = Math.min(w, h) * 0.5 / radius * zoom;                                  // pixels per model unit
-      const fh = Math.max(2.2 * d, WID * sl * pxu * 1.6);                           // half-height of a trailing fragment: the same for every shot, big or small
+      const fh = Math.max(.6 * d, WID * sl * pxu * 1.6);                                 // (no big floor: shots grow and shrink with the zoom)                           // half-height of a trailing fragment: the same for every shot, big or small
       for (let i = 0; i < sh.length; i += 9) {
         const A = px(sh.slice(i, i + 3)), B = px(sh.slice(i + 3, i + 6)), zf = sh[i + 7], seed = sh[i + 8];
         let ux = (A[0] - B[0]) * w / 2, uy = (A[1] - B[1]) * h / 2; const l = Math.hypot(ux, uy) || 1; ux /= l; uy /= l;
-        const hh = Math.max(1.6 * d, 0.8 * WID * Math.pow(zf, 1.5) * sl * pxu * 1.6);   // half-height of the body: thin for a small shot, thick for a big one
-        const nx = -uy, ny = ux, bl = Math.max(1.8, l / 2 / hh + 1);                       // body half-length in half-heights
+        const hh = Math.max(.6 * d, 0.8 * WID * Math.pow(zf, 1.5) * sl * pxu * 1.6);   // half-height of the body: thin for a small shot, thick for a big one
+        const nx = -uy, ny = ux, bl = Math.max(1, l / 2 / hh + 1);                       // seen end-on the body shortens to a round dot                       // body half-length in half-heights
         const C = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2, (A[2] + B[2]) / 2], al = sh[i + 6];
         const quad = (off, unit, x0, x1, y0, y1, a, g) => { for (const [x, y] of [[x0, y0], [x1, y0], [x1, y1], [x0, y0], [x1, y1], [x0, y1]])
-          V.push(C[0] + (ux * (off + x * unit)) * 2 / w + nx * y * unit * 2 / w, C[1] + (uy * (off + x * unit)) * 2 / h + ny * y * unit * 2 / h, x, y, a, C[2], g); };
+          V.push(C[0] + (ux * (off + x * unit)) * 2 / w + nx * y * unit * 2 / w, C[1] + (uy * (off + x * unit)) * 2 / h + ny * y * unit * 2 / h, x, y, a, C[2] + dz * (off + x * unit), g); };
+        const dz = (A[2] - B[2]) / l;                                                      // depth changes along the shot, so a hull can hide just part of it
         const R = (l / 2 + hh) * 1.9 / hh;
         quad(0, hh, -R, R, -R, R, -al, 0);                                                 // halo (no edge)
         quad(0, hh, -bl - 1, bl + 1.2, -3.4, 3.4, al, bl);                                 // body, core and bloom

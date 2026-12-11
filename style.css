@@ -209,3 +209,7 @@ th.c-code, td.c-code { width: 1%; padding-left: 4px; cursor: default; }
 .legend-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--text); vertical-align: middle; }
 .vnote { margin: 6px 0 0; font-size: 11px; }
 @media (max-width: 640px) { #modelCv { height: 300px; } .vbtns button { padding: 7px 12px; } }
+
+.cvwrap { position: relative; }
+.cvempty { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: var(--dim); font-size: 14px; pointer-events: none; }
+.cvempty[hidden] { display: none; }

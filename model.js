@@ -46,6 +46,40 @@
     }
   }
 
+  // A ring (torus): a cross-section ring swept around the ship's length axis. `segments` is the number of steps round the
+  // ring (or a list of angles); the per-step arrays are padded by repeating their last entry, like the editor does.
+  function addTorus(m, e) {
+    const off = Object.assign({ x: 0, y: 0, z: 0 }, e.offset), pos = e.position || {};
+    let z;
+    if (typeof e.segments === 'number') { const g = Math.max(1, Math.round(e.segments)); z = Array.from({ length: g + 1 }, (_, h) => h / g * 2 * Math.PI); }
+    else z = list(e.segments).map(a => a * D2R);
+    const a = z.length - 1;
+    if (a < 1) return;
+    let p = 8, s = Array.from({ length: p }, (_, h) => h / p * 2 * Math.PI);
+    if (typeof e.section_segments === 'number') { p = e.section_segments; s = Array.from({ length: p }, (_, h) => h / p * 2 * Math.PI); }
+    else if (Array.isArray(e.section_segments)) { p = e.section_segments.length; s = e.section_segments.map(d => d * D2R); }
+    if (p < 3) return;
+    const pad = arr => { const l = list(arr).slice(); if (!l.length) l.push(0); while (l.length < a + 1) l.push(l[l.length - 1]); return l; };
+    const px = pad(pos.x), py = pad(pos.y), W = pad(e.width), H = pad(e.height), radius = num(e.radius);
+    const base = m.vertices.length;
+    for (let r = 0; r <= a; r++) {
+      const S = Math.cos(z[r]), V = Math.sin(z[r]);
+      for (let h = 0; h < p; h++) {
+        const D = .01 * (off.x + px[r] + Math.cos(s[h]) * H[r] + radius);
+        const F = .01 * (off.y + py[r] + Math.sin(s[h]) * W[r]);
+        m.vertices.push([F, S * D, -V * D + .01 * off.z]);
+      }
+    }
+    for (let r = 0; r < a; r++) {
+      const tex = texAt(e.texture, r);
+      for (let h = 0; h < p; h++) {
+        const n = (h + 1) % p;
+        m.faces.push({ i: [base + (r + 1) * p + h, base + r * p + h, base + r * p + n], tex, part: 'ring' },
+                     { i: [base + (r + 1) * p + n, base + (r + 1) * p + h, base + r * p + n], tex, part: 'ring' });
+      }
+    }
+  }
+
   // One half of a wing; `side` is 1 for the right side and -1 for the mirrored one (the editor builds both).
   function addWing(m, e, side) {
     const off = Object.assign({ x: 0, y: 0, z: 0 }, e.offset), bump = Object.assign({ size: 0, position: 0 }, e.bump);
@@ -87,6 +121,7 @@
   function build(ship) {
     const m = { vertices: [], faces: [], lasers: [] };
     for (const key in (ship.bodies || {})) addBody(m, ship.bodies[key]);
+    for (const key in (ship.tori || {})) addTorus(m, ship.tori[key]);
     for (const key in (ship.wings || {})) { addWing(m, ship.wings[key], 1); addWing(m, ship.wings[key], -1); }
     const sc = num(ship.scale, 1);
     if (sc !== 1) for (const p of m.vertices) { p[0] *= sc; p[1] *= sc; p[2] *= sc; }

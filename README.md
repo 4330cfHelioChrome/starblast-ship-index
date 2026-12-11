@@ -40,6 +40,9 @@ A static site on GitHub Pages. No server to run.
   darker part of each bar is the base value, the rest is what upgrades add.
 - Long explanations sit behind (i) buttons and stay closed until pressed: one next to the Tree / Table tabs (how to use the page and where
   the data comes from), one on the "Stats only" note of a set without code, and one in the ship dialog (where the code comes from).
+- Made for phones, tablets and desktops: on phones the first visit opens the table and the tree uses compact text nodes with a
+  "scroll sideways" hint; the ship dialog scrolls inside the screen (also on a phone held sideways) with a fixed header; on touch screens
+  checkboxes, buttons and the colour control are larger. Nothing makes the page itself scroll sideways from 320 px up.
 - Your last view, set, class, tier and sort order are remembered in the browser.
 
 ## Where the data comes from

@@ -463,7 +463,7 @@ const viewer = (() => {
     const sh = firing ? shots(now / 1000) : [];
     if (sh.length) {                                         // shots: bars built on the CPU in clip space, added light
       if (!shotBuf) shotBuf = gl.createBuffer();
-      const M = rot(), px = p => [(M[0] * p[0] + M[3] * p[1] + M[6] * p[2]) * uScale[0], (M[1] * p[0] + M[4] * p[1] + M[7] * p[2]) * uScale[1], Math.max(-.999, Math.min(.999, -(M[2] * p[0] + M[5] * p[1] + M[8] * p[2]) * 0.5 / radius - .1))];   // a little towards the viewer, so low parts of the hull do not slice a shot just as it leaves the gun     // clamped: a far shot is never cut by the depth limits
+      const M = rot(), px = p => [(M[0] * p[0] + M[3] * p[1] + M[6] * p[2]) * uScale[0], (M[1] * p[0] + M[4] * p[1] + M[7] * p[2]) * uScale[1], Math.max(-.999, Math.min(.999, -(M[2] * p[0] + M[5] * p[1] + M[8] * p[2]) * 0.5 / radius - .3))];   // well towards the viewer, so the hull does not slice a shot as it leaves the gun (only a really tall part covers it)     // clamped: a far shot is never cut by the depth limits
       const V = [], sl = SLREF;
       const pxu = Math.min(w, h) * 0.5 / radius * zoom;                                  // pixels per model unit
       const fh = Math.max(.5 * d, .8 * WID * sl * pxu * 1.6);                                 // (no big floor: shots grow and shrink with the zoom)                           // half-height of a trailing fragment: the same for every shot, big or small
@@ -481,7 +481,7 @@ const viewer = (() => {
         if (!solo) quad(0, hh, -R, R, -R, R, -al, 0);                                      // halo (no edge)
         quad(0, hh, -bl - 5, bl + 5, -5, 5, al, bl);                                 // body, core and bloom
         // trailing fragments: 2-4 irregular pieces, each its own size and gap; they stay the same size whatever the shot size, and start behind the glow
-        let back = l / 2 + Math.max(hh * .6, hh * 1.5 - l * .1) + fh * .25, n = solo ? 0 : 2 + Math.floor(seed * 3);
+        let back = l / 2 + hh * .45, n = solo ? 0 : 2 + Math.floor(seed * 3);
         // pieces shed behind the shot: each smaller and fainter than the one before, a little off the line, and they trail further as the shot ages
         const spd = k => .25 + .9 * hashf(seed * 11 + k * 13);                           // every piece drifts back at its own speed, so the gaps change as the shot ages
         for (let k = 0; k < n; k++) {

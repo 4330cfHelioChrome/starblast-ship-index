@@ -174,9 +174,9 @@
       m.lasers.push([.01 * y * sc, .01 * x * sc, .01 * z * sc]);
       m.guns.push({ p: [.01 * y * sc, .01 * x * sc, .01 * z * sc], d: [-Math.cos(ang), 0 - Math.sin(ang) * side, 0],
         rate: num(l.rate, 1), speed: [num(sp[0], 100), num(sp[sp.length - 1], 100)], damage: [num(dm[0], 0), num(dm[dm.length - 1], 0)],
-        number: Math.max(1, Math.min(8, num(l.number, 1))), error: num(l.error, 0), type: num(l.type, 1) });
+        number: Math.max(1, Math.min(8, num(l.number, 1))), spread: num(l.spread), error: num(l.error, 0), type: num(l.type, 1) });
     };
-    for (const l of list(ship.lasers)) gun(num(l.x), num(l.y), num(l.z), l, 1);
+    for (const l of list(ship.lasers)) gun(num(l.x), num(l.y), num(l.z), l, 1);   // (compiled lasers: `angle` is the direction, `spread` the fan)
     // a body's own `angle` turns it about its offset, so its gun points that way (Odyssey's side guns with angle 180 fire backwards);
     // the mirrored twin turns the opposite way
     for (const key in (ship.bodies || {})) {
@@ -186,7 +186,9 @@
       for (const side of num(off.x) !== 0 ? [1, -1] : [1]) {
         const ba = -side * Math.PI / 180 * num(b.angle), lx = side * x0, ly = y0;
         const bx = side * num(off.x) + lx * Math.cos(ba) - ly * Math.sin(ba), by = num(off.y) + lx * Math.sin(ba) + ly * Math.cos(ba);
-        gun(bx, by, z, Object.assign({}, b.laser, { angle: num(b.angle) + num(b.laser.angle) }), side);
+        // the editor's `laser.angle` is the direction when there is one shot, and the whole fan (centred on the body's direction) when there are several
+        const fan = num(b.laser.number, 1) > 1;
+        gun(bx, by, z, Object.assign({}, b.laser, { angle: num(b.angle) + (fan ? 0 : num(b.laser.angle)), spread: fan ? num(b.laser.angle) : 0 }), side);
       }
     }
     const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];

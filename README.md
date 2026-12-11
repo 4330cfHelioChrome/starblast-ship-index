@@ -12,12 +12,12 @@ A static site on GitHub Pages. No server to run.
   four classes (Fighter, Heavy, Speedster, Support).
 - **Table view**: sort by any column, filter by tier. The best value in each column of the current list is
   highlighted.
-- Twenty-eight ship sets. With an upgrade tree: **Vanilla**, **MCST** (Multi-Class Ship Tree), **Nautic Series**,
+- Thirty ship sets. With an upgrade tree: **Vanilla**, **MCST** (Multi-Class Ship Tree), **Nautic Series**,
   **U-Series**, **Alien Intrusion** and **KEST**. Without one (ships are picked per match, so only the table is shown):
   **Battle Royale**, **Capture the Flag**, **Destroy the Mothership**, **SDC**, **SRC**, **Racing** (old mod) and
   **Escalation** (old mod); and mods whose ships come straight from their scripts in the Mods Archive: **Starblast O.P**,
   **New-Age**, **Strawberry**, **Barracuda Series**, **Piranha Mod**, **Rumble**, **Mega Rumble**, and three mods kept in repositories (the archive only links the
-  repository, so the script files are named in `build.js`): **Alpha Orionis War** (five seasons), **Starfleet** and **Anarchy**. Five Pastebin mods are listed with stats only (**H-Series**, **X-Series**, **Cursed Series**, **City Mod**,
+  repository, so the script files are named in `build.js`): **Alpha Orionis War** (five seasons), **Starblast Prototypes** (28 files), **Arena Mod**, **Starfleet** and **Anarchy**. Five Pastebin mods are listed with stats only (**H-Series**, **X-Series**, **Cursed Series**, **City Mod**,
   **Pirate Mod**): the build reads their scripts, but a visitor's browser cannot, so they have no code or 3D view; neither do
   KEST, Battle Royale and SRC. A note under the set buttons says why. Without a tree the
   sets sit in the "More mods" list. Search by name or designer. On phones all sets are one drop-down list.
@@ -76,6 +76,10 @@ Fork the repository, then in Settings → Pages set Source to **GitHub Actions**
 JS objects. The page cuts out the ship's object, undoes the minifier (`!0`, `!1`, `arrayMult(...)`), reads it with JSON5
 and converts it with js2coffee, the same way the Ship Mod Export code converter does (`return model = ...`).
 
+**Ship formats**: modding scripts keep ships in several shapes, and one reader (`parse.js`, shared by the build and the page) handles
+them: a quoted JSON string (`var Fly = '{...}'`, `Fly: '{...}'` or a list item), a string split over several quoted pieces joined with `+`
+(Prototypes), and a plain JSON object (Arena). The nested `typespec` copy inside each ship is not counted as another ship.
+
 **Mods**: the archive's `modsinfo.json` lists each mod with a link to its script. For a GitHub file link the page reads the raw
 script (GitHub allows that cross-origin), finds the ship by name among the `'{"name":...}'` ship strings the modding scripts
 keep, drops `typespec` and converts it the same way. Names are matched ignoring case, spaces and punctuation.
@@ -88,8 +92,8 @@ colour" panels (textures 31 and 63) in teal. Rings (`tori`) are built too. Canno
 
 Both libraries (json5, js2coffee; MIT) are vendored in `vendor/` and only loaded when a code button is pressed. If a source
 changes its format, the dialog says so instead of showing wrong code. Code and 3D are not available for KEST and the other Pastebin mods (Pastebin does not allow reading it from another site; their stats are listed), Battle Royale and SRC (no
-script file linked). Not covered at all: mods whose ships are not in the `'{"name":...}'` string format (Starblast Prototypes, Private Dueling, Arena,
-Flintlock) and the ones that only copy vanilla ships (Team Deathmatch).
+script file linked). Not covered at all: Private Dueling (3 MB, mostly copies of other mods' ships), Flintlock, Tag Mode and Team Fights (only utility ships),
+Team Deathmatch (copies vanilla ships) and Alien Defence (its repository could not be read).
 
 ## Limits
 

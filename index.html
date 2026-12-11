@@ -290,7 +290,7 @@ const viewer = (() => {
     const sl = SLREF;
     model.guns.forEach((g, gi) => {
       const T = 1 / Math.max(.5, Math.min(20, g.rate)), tt = t;                                        // every gun with the same rate fires at the same moment
-      const dm = (g.damage[0] + g.damage[1]) / 2, zf0 = Math.max(1, Math.min(3.3, (dm > 12 ? 1 + .9 * Math.log(dm / 12) : 1) * (g.type === 2 ? 1.3 : 1)));   // damage 12 = normal size; grows with the logarithm of the damage (mid-size pulse guns read as the big gun, the heaviest ones do not balloon); pulse type 2 is 30% bigger; capped at 3.3x
+      const dm = (g.damage[0] + g.damage[1]) / 2, zf0 = Math.max(.6, Math.min(3.3, (dm > 12 ? 1 + .9 * Math.log(dm / 12) : Math.max(.6, Math.sqrt(dm / 12))) * (g.type === 2 ? 1.3 : 1)));   // damage 12 = normal size; grows with the logarithm of the damage (mid-size pulse guns read as the big gun, the heaviest ones do not balloon); pulse type 2 is 30% bigger; capped at 3.3x
       // dozens of bullets with almost no spread leave together and overlap: one big shot, thicker with the count (and a long bar for type 2)
       const agg = g.number >= 8 && !(g.spread > 2), hn = agg ? 1 + (g.type === 2 ? .3 : 1) * Math.sqrt(g.number - 1) : 1, lf = agg && g.type === 2 ? 1 + .06 * (g.number - 1) : 1;   // type 2: a long bar; type 1: a round blob
       const zf = zf0 * Math.pow(hn, 2 / 3);
@@ -369,8 +369,8 @@ const viewer = (() => {
           vec3 fc = uCol * fb * 0.9 + mix(uCol, vec3(1.0), 0.85) * (1.0 - smoothstep(0.0, 0.7, rm)) * fb + uCol * pow(1.0 - smoothstep(0.0, 2.6, length(vUv)), 2.0) * 0.45;
           fc *= 1.3; gl_FragColor = vec4(fc * vA, clamp(max(fc.r, max(fc.g, fc.b)), 0.0, 1.0) * vA); return; }
         float bl = vG; vec2 p = vUv;
-        float ea = min(1.5, bl), ex = max(abs(p.x) - (bl - ea), 0.0) / ea;                      // the ends are stretched curves, but less curved than a true ellipse (a superellipse: flatter sides, tighter corners)
-        float er = pow(pow(ex, 2.8) + pow(abs(p.y), 2.8), 1.0 / 2.8), body = 1.0 - smoothstep(0.88, 1.0, er), tube = 1.0 - 0.35 * smoothstep(0.2, 1.0, abs(p.y));
+        float ea = min(1.6, bl), ex = max(abs(p.x) - (bl - ea), 0.0) / ea;                      // the ends are stretched curves, but less curved than a true ellipse (a superellipse: flatter sides, tighter corners)
+        float er = pow(pow(ex, 2.5) + pow(abs(p.y), 2.5), 1.0 / 2.5), body = 1.0 - smoothstep(0.88, 1.0, er), tube = 1.0 - 0.35 * smoothstep(0.2, 1.0, abs(p.y));
         float rear = smoothstep(bl, -bl, p.x);                                       // 0 at the front, 1 at the rear
         float rc = length(p - vec2(-0.55 * bl, 0.0));                                // the highlight: a glow in the rear half of the shot, centred across it (seen from above with the shot flying up, that is the lower part), no hard edge
         float core = pow(1.0 - smoothstep(0.0, 1.8, rc), 2.0), bloom = pow(1.0 - smoothstep(0.0, 4.4, rc), 2.0) * 1.0;   // a big soft glow, no visible outline
@@ -454,10 +454,10 @@ const viewer = (() => {
     const sh = firing ? shots(now / 1000) : [];
     if (sh.length) {                                         // shots: bars built on the CPU in clip space, added light
       if (!shotBuf) shotBuf = gl.createBuffer();
-      const M = rot(), px = p => [(M[0] * p[0] + M[3] * p[1] + M[6] * p[2]) * uScale[0], (M[1] * p[0] + M[4] * p[1] + M[7] * p[2]) * uScale[1], Math.max(-.999, Math.min(.999, -(M[2] * p[0] + M[5] * p[1] + M[8] * p[2]) * 0.5 / radius))];     // clamped: a far shot is never cut by the depth limits
+      const M = rot(), px = p => [(M[0] * p[0] + M[3] * p[1] + M[6] * p[2]) * uScale[0], (M[1] * p[0] + M[4] * p[1] + M[7] * p[2]) * uScale[1], Math.max(-.999, Math.min(.999, -(M[2] * p[0] + M[5] * p[1] + M[8] * p[2]) * 0.5 / radius - .1))];   // a little towards the viewer, so low parts of the hull do not slice a shot just as it leaves the gun     // clamped: a far shot is never cut by the depth limits
       const V = [], sl = SLREF;
       const pxu = Math.min(w, h) * 0.5 / radius * zoom;                                  // pixels per model unit
-      const fh = Math.max(.6 * d, WID * sl * pxu * 1.6);                                 // (no big floor: shots grow and shrink with the zoom)                           // half-height of a trailing fragment: the same for every shot, big or small
+      const fh = Math.max(.5 * d, .8 * WID * sl * pxu * 1.6);                                 // (no big floor: shots grow and shrink with the zoom)                           // half-height of a trailing fragment: the same for every shot, big or small
       for (let i = 0; i < sh.length; i += 10) {
         const A = px(sh.slice(i, i + 3)), B = px(sh.slice(i + 3, i + 6)), zf = sh[i + 7], seed = sh[i + 8], life = sh[i + 9];
         let ux = (A[0] - B[0]) * w / 2, uy = (A[1] - B[1]) * h / 2; const l = Math.hypot(ux, uy) || 1; ux /= l; uy /= l;

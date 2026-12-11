@@ -2,6 +2,10 @@
 // Every ship page has a {{Ship-Infobox ...}} block with "base/max" pairs, e.g. shieldc=200/350, or a single
 // value for fixed stats (tier 7 ships and mass).
 
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.ShipParse = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
 // First number in the text: "7 ([[U-Series]] Team mode)" -> 7, "1,200" -> 1200
 const num = s => {
   const m = /-?\d+(?:\.\d+)?/.exec(String(s ?? '').replace(/(\d),(\d{3})/g, '$1$2'));
@@ -73,11 +77,59 @@ function toShip(title, wikitext, setId, opts = {}) {
   };
 }
 
-// Ships kept in a mod's script as export strings:  var Name_101 = '{"name":"Name","level":1,"specs":{...},...}';
+// Ships kept in a mod's script. Three forms are read:
+//   '{"name":"Fly",...}'                a quoted JSON string (`var Fly_101 = '...'`, `Fly_101: '...'`, or inside a list)
+//   '{"name":"Fly",...,' + '"b":...}'   the same string split over several quoted pieces joined with +
+//   {"name":"Fly",...}                  a plain object written as JSON (some mods keep ships as data, not strings)
+// Anything that does not parse as a ship object is skipped.
+function readString(text, start) {          // the quoted JS string that opens at text[start], plus any '+ "..."' pieces -> { s, end }
+  let out = '', i = start;
+  for (;;) {
+    const q = text[i];
+    if (q !== "'" && q !== '"') return null;
+    let j = i + 1, piece = '';
+    for (; j < text.length && text[j] !== q; j++) {
+      if (text[j] === '\\') {
+        const c = text[++j];
+        if (c === 'n') piece += '\n'; else if (c === 't') piece += '\t'; else if (c === 'r') piece += '\r';
+        else if (c === 'u') { piece += String.fromCharCode(parseInt(text.slice(j + 1, j + 5), 16)); j += 4; }
+        else piece += c;
+      } else piece += text[j];
+    }
+    if (j >= text.length) return null;
+    out += piece; j++;
+    const m = /^\s*\+\s*(?=['"])/.exec(text.slice(j, j + 40));
+    if (!m) return { s: out, end: j };
+    i = j + m[0].length;
+  }
+}
+function matchBraces(text, start) {        // the {...} that opens at text[start] (strings respected)
+  let d = 0, q = null;
+  for (let i = start; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '\\') i++; else if (c === q) q = null; continue; }
+    if (c === '"' || c === "'") { q = c; continue; }
+    if (c === '{') d++; else if (c === '}' && --d === 0) return text.slice(start, i + 1);
+  }
+  return null;
+}
 function scriptShips(text) {
-  const out = [];
-  for (const m of String(text).matchAll(/=\s*'(\{"name":[\s\S]*?\})'\s*[;,\n]/g)) {
-    try { const o = JSON.parse(m[1]); if (o && typeof o.name === 'string') out.push(o); } catch (e) { /* not a ship string */ }
+  text = String(text);
+  const out = [], inside = [];                 // `inside`: stretches already read, whose nested {"name": (the typespec) must not count
+  const take = s => { try { const o = JSON.parse(s); if (o && typeof o.name === 'string' && o.specs) out.push(o); } catch (e) { /* not a ship */ } };
+  // quoted forms: a quote followed by {"name":
+  for (const m of text.matchAll(/(['"])\{(?:\\?")name\\?":/g)) {
+    if (inside.some(r => m.index >= r[0] && m.index < r[1])) continue;
+    const r = readString(text, m.index);
+    if (r) { inside.push([m.index, r.end]); take(r.s); }
+  }
+  // plain objects: {"name": not directly after a quote
+  for (const m of text.matchAll(/\{"name":"/g)) {
+    const prev = text[m.index - 1];
+    if (prev === "'" || prev === '"' || prev === '`') continue;
+    if (inside.some(r => m.index >= r[0] && m.index < r[1])) continue;
+    const lit = matchBraces(text, m.index);
+    if (lit) { inside.push([m.index, m.index + lit.length]); take(lit); }
   }
   return out;
 }
@@ -100,7 +152,9 @@ function shipFromScript(o, setId, link) {
   };
   if (Object.values(stats).some(v => !v)) return null;
   return { name: o.name.replace(/_/g, ' '), set: setId, tier: Number.isFinite(o.level) ? o.level : 0, stats,
-    designer: typeof o.designer === 'string' ? o.designer : null, link, id: o.name };
+    designer: typeof o.designer === 'string' ? o.designer : typeof o.author === 'string' ? o.author : null, link, id: o.name };
 }
 
-module.exports = { scriptShips, shipFromScript, num, range, plain, parseInfobox, toShip, STATS };
+
+return { scriptShips, shipFromScript, num, range, plain, parseInfobox, toShip, STATS };
+});

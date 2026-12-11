@@ -209,7 +209,6 @@ td.c-code { min-width: 74px; text-align: right; }   /* room for the label of a s
 .vbtns { display: flex; gap: 4px; }
 .vbtns button { background: none; border: 1px solid var(--line2); color: var(--dim); font: inherit; font-size: 12px; padding: 3px 10px; cursor: pointer; }
 .vbtns button:hover { color: var(--text); border-color: var(--dim); }
-.legend-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--text); vertical-align: middle; }
 .vnote { margin: 6px 0 0; font-size: 11px; }
 @media (max-width: 640px) { #modelCv { height: clamp(200px, 44vh, 320px); } .vbtns button { padding: 7px 12px; } }
 

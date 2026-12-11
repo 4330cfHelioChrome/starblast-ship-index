@@ -18,13 +18,13 @@ const SETS = [
   { id: 'nautic', archive: 'Nautic Series', name: 'Nautic Series', category: 'Nautic Series ships', min: 25, trees: [{ page: 'Nautic Series' }] },
   { id: 'useries', archive: 'U-Series', name: 'U-Series', category: 'U-Series ships', min: 20, trees: [{ page: 'U-Series' }] },
   { id: 'alien', archive: 'Alien Intrusion', name: 'Alien Intrusion', category: 'Alien Intrusion ships', min: 30, trees: [{ page: "Goldman's Aerospace Alien Intrusion" }] },
-  { id: 'kest', name: 'KEST', category: "KEST (Kleinem's Enhanced Ship Tree) ships", min: 30, trees: [{ page: 'KEST' }] },
+  { id: 'kest', note: 'Stats only: the KEST script is on Pastebin, which does not let other sites read it, so there is no code or 3D view.', noteLink: 'https://pastebin.com/jSXp6CT6', name: 'KEST', category: "KEST (Kleinem's Enhanced Ship Tree) ships", min: 30, trees: [{ page: 'KEST' }] },
   // Mods without an upgrade tree: ships are picked per match, so they only get the table.
-  { id: 'br', name: 'Battle Royale', category: 'Battle Royale ships', min: 3, flat: true },
+  { id: 'br', note: 'Stats only: the Mods Archive link to the Battle Royale script no longer works.', name: 'Battle Royale', category: 'Battle Royale ships', min: 3, flat: true },
   { id: 'ctf', archive: 'Capture The Flag', name: 'Capture the Flag', category: 'Capture the Flag (CTF) ships', min: 10, flat: true },
   { id: 'dtm', archive: 'Destroy the Mothership', name: 'Destroy the Mothership', category: 'DTM (Destroy the Mothership) ships', min: 8, flat: true },
   { id: 'sdc', archive: 'Starblast Dueling Championship', name: 'SDC', category: 'SDC', min: 8, flat: true },
-  { id: 'src', name: 'SRC', category: 'Starblast Racing Championship ships', min: 4, flat: true },
+  { id: 'src', note: 'Stats only: the SRC scripts are one file per track in a repository, with no single ship script.', noteLink: 'https://github.com/GoldmanAerospace/SRC-All-track-codes-', name: 'SRC', category: 'Starblast Racing Championship ships', min: 4, flat: true },
   { id: 'racing', archive: 'Starblast Racing', name: 'Racing (old)', category: 'Racing ships', min: 3, flat: true },
   { id: 'escalation', archive: 'Escalation', name: 'Escalation (old)', category: 'Escalation', min: 15, flat: true },
 ];
@@ -39,6 +39,11 @@ const SCRIPT_SETS = [
   { id: 'piranha', name: 'Piranha Mod', archive: 'Piranha Mod', min: 3 },
   { id: 'rumble', name: 'Rumble', archive: 'Rumble', min: 2 },
   { id: 'megarumble', name: 'Mega Rumble', archive: 'Mega Rumble', min: 2 },
+  // Pastebin mods: the build can read them, a visitor's browser cannot (Pastebin does not allow it), so stats only
+  ...[['hseries', 'H-Series', 'PzYfZBMi', 20], ['xseries', 'X-Series', 'HHK4dyYN', 20], ['cursed', 'Cursed Series', 'MN6YQqHe', 20],
+    ['city', 'City Mod', 'AGPTfXy7', 10], ['pirate', 'Pirate Mod', '7rNLrjAN', 2]].map(([id, name, paste, min]) => ({ id, name, paste, min,
+      note: 'Stats only: this mod\'s script is on Pastebin, which does not let other sites read it, so there is no code or 3D view.',
+      noteLink: `https://pastebin.com/${paste}` })),
   // mods kept in a repository: the archive only links the repository, so the script files are named here
   { id: 'aow', name: 'Alpha Orionis War', archive: 'Alpha Orionis War', min: 60,
     files: ['AOW BETA (I).js', 'AOW MU (II).js', 'AOW PI (III).js', 'AOW EPSILON(IV).js', 'AOW ACAMAR (VIII).js'].map(f => `GoldmanAerospace/AOW/master/${f}`) },
@@ -177,7 +182,7 @@ async function main() {
     console.log(`${set.name}: ${ships.length} ships, ${ships.reduce((a, s) => a + s.to.length, 0)} upgrade paths, ${skipped.length} skipped${skipped.length ? ' (' + skipped.slice(0, 8).join(', ') + ')' : ''}`);
     if (ships.length < set.min) throw new Error(`${set.name}: only ${ships.length} ships parsed (expected at least ${set.min}); keeping the previous deploy`);
     ships.sort((a, b) => a.tier - b.tier || a.name.localeCompare(b.name));
-    sets.push({ id: set.id, name: set.name, archive: set.archive || null, classes: trees.map(t => t.cls).filter(Boolean), ships });
+    sets.push({ id: set.id, name: set.name, archive: set.archive || null, note: set.note || null, noteLink: set.noteLink || null, classes: trees.map(t => t.cls).filter(Boolean), ships });
   }
   // mods read straight from their scripts in the Mods Archive
   const archive = JSON.parse(await getText(ARCHIVE_URL));
@@ -185,7 +190,8 @@ async function main() {
     const mod = archive.find(m => m.name === set.archive);
     // one script (found through the archive) or several named files of a repository
     let sources;
-    if (set.files) sources = set.files.map(f => { const [owner, repo, branch, ...path] = f.split('/'), p = path.join('/');
+    if (set.paste) sources = [{ raw: `https://pastebin.com/raw/${set.paste}`, link: `https://pastebin.com/${set.paste}` }];
+    else if (set.files) sources = set.files.map(f => { const [owner, repo, branch, ...path] = f.split('/'), p = path.join('/');
       return { raw: `https://raw.githubusercontent.com/${owner}/${repo}/${branch}/${p.split('/').map(encodeURIComponent).join('/')}`, link: `https://github.com/${owner}/${repo}/blob/${branch}/${p.split('/').map(encodeURIComponent).join('/')}` }; });
     else { const raw = mod && rawUrl(mod.link && mod.link.url);
       if (!raw) throw new Error(`${set.name}: "${set.archive}" has no script file in the Mods Archive any more`);
@@ -201,7 +207,7 @@ async function main() {
     console.log(`${set.name}: ${ships.length} ships from ${sources.length} script(s), ${skipped} without full stats`);
     if (ships.length < set.min) throw new Error(`${set.name}: only ${ships.length} ships found (expected at least ${set.min}); keeping the previous deploy`);
     ships.sort((a, b) => a.tier - b.tier || a.name.localeCompare(b.name));
-    sets.push({ id: set.id, name: set.name, archive: set.archive, classes: [], ships });
+    sets.push({ id: set.id, name: set.name, archive: set.paste ? null : set.archive, note: set.note || null, noteLink: set.noteLink || null, classes: [], ships });
   }
 
   const thumbs = await thumbnails(sets.flatMap(s => s.ships.map(x => x.image)).filter(Boolean));

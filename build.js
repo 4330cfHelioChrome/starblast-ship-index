@@ -160,6 +160,7 @@ async function main() {
   const version = Date.now().toString(36);
   fs.writeFileSync('dist/index.html', fs.readFileSync('index.html', 'utf8').replace('style.css', `style.css?v=${version}`));
   fs.copyFileSync('style.css', 'dist/style.css');
+  fs.copyFileSync('model.js', 'dist/model.js');
   copyDir('vendor', 'dist/vendor');
   if (fs.existsSync('images')) copyDir('images', 'dist/images');
   console.log('Wrote dist/ (' + sets.map(s => `${s.name} ${s.ships.length}`).join(', ') + ')');

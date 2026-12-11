@@ -3,35 +3,46 @@
 <link rel="icon" href="images/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css"></head><body>
 <div class="wrap">
-  <header class="mast"><h1>Starblast Ship Index</h1><span class="sync" id="meta"></span></header>
+  <header class="mast"><h1><svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 5 26 25 16 20.5 6 25z" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/></svg>Starblast Ship Index</h1><span class="sync" id="meta"></span></header>
+  <nav class="tabs" id="views" role="tablist" aria-label="View">
+    <button role="tab" data-v="tree" aria-selected="true">Tree</button><button role="tab" data-v="table" aria-selected="false">Table</button>
+  </nav>
   <div class="bar">
     <div class="opts" id="sets" role="group" aria-label="Ship set"></div>
+    <div class="opts" id="classes" role="group" aria-label="MCST class"></div>
     <div class="opts" id="tiers" role="group" aria-label="Tier"></div>
     <input type="search" id="search" placeholder="Search" aria-label="Filter ships">
   </div>
+  <section id="treeView"><div class="treewrap" id="tree"></div><p class="hint" id="treeHint"></p></section>
+  <div class="scroll" id="tableView" hidden><table id="ships"><thead></thead><tbody></tbody></table></div>
   <section id="compare" class="compare" hidden aria-live="polite"></section>
-  <div class="scroll"><table id="ships"><thead></thead><tbody></tbody></table></div>
-  <p class="foot">Stats are shown as base → fully upgraded. Select up to 4 ships to compare. Data comes from the
+  <p class="foot">Stats are shown as base → fully upgraded. Select up to 4 ships to compare. Upgrade paths come from the wiki's ship tables and may be incomplete for MCST. Data comes from the
     <a href="https://starblast.fandom.com" target="_blank" rel="noopener">Starblast Wiki</a> (community-edited, CC BY-SA)
     and can differ from the game. Unofficial fan project, not affiliated with Starblast.io.</p>
 </div>
+<button type="button" id="fab" class="fab" hidden></button>
 <script>
 const $ = id => document.getElementById(id);
 const COLS = [['shield', 'Shield'], ['shieldRegen', 'Shield regen'], ['energy', 'Energy'], ['energyRegen', 'Energy regen'],
   ['turning', 'Turning'], ['acceleration', 'Accel'], ['speed', 'Speed'], ['mass', 'Mass']];
 const PICK = ['var(--c-america)', 'var(--c-asia)', 'var(--c-europe)', 'var(--c-violet)'];
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-let data = null, set = 'vanilla', tier = 0, query = '', key = 'tier', dir = 1, chosen = [];
+let data = null, set = 'vanilla', cls = '', view = 'tree', tier = 0, query = '', key = 'tier', dir = 1, chosen = [];
 const STORE = 'ship-index:v1';
-try { const s = JSON.parse(localStorage.getItem(STORE) || '{}'); set = s.set || set; tier = s.tier | 0; key = s.key || key; dir = s.dir === -1 ? -1 : 1; } catch (e) {}
-const save = () => { try { localStorage.setItem(STORE, JSON.stringify({ set, tier, key, dir })); } catch (e) {} };
+try { const s = JSON.parse(localStorage.getItem(STORE) || '{}'); set = s.set || set; cls = s.cls || ''; view = s.view === 'table' ? 'table' : 'tree'; tier = s.tier | 0; key = s.key || key; dir = s.dir === -1 ? -1 : 1; } catch (e) {}
+const save = () => { try { localStorage.setItem(STORE, JSON.stringify({ set, cls, view, tier, key, dir })); } catch (e) {} };
 
-const cur = () => (data.sets.find(s => s.id === set) || data.sets[0]).ships;
-const id = s => s.set + ':' + s.name;
+const curSet = () => data.sets.find(s => s.id === set) || data.sets[0];
+const cur = () => curSet().ships;
+const id = s => s.set + ':' + s.id;
 const val = (s, k) => k === 'name' ? s.name : k === 'tier' ? s.tier : s.stats[k][1];
 
 function renderBar() {
   $('sets').innerHTML = data.sets.map(s => `<button data-s="${s.id}" class="${s.id === set ? 'active' : ''}" aria-pressed="${s.id === set}">${esc(s.name)}</button>`).join('');
+  const cs = curSet().classes || [];
+  $('classes').hidden = view !== 'tree' || !cs.length;
+  $('classes').innerHTML = cs.map(c => `<button data-c="${c}" class="${c === cls ? 'active' : ''}" aria-pressed="${c === cls}">${c}</button>`).join('');
+  $('tiers').hidden = view !== 'table';
   const tiers = [...new Set(cur().map(s => s.tier))].sort((a, b) => a - b);
   $('tiers').innerHTML = `<button data-t="0" class="${!tier ? 'active' : ''}" aria-pressed="${!tier}">All</button>` +
     tiers.map(t => `<button data-t="${t}" class="${t === tier ? 'active' : ''}" aria-pressed="${t === tier}">T${t}</button>`).join('');
@@ -55,6 +66,7 @@ function renderTable() {
 }
 function renderCompare() {
   const box = $('compare');
+  const fab = $('fab'); fab.hidden = chosen.length === 0; fab.textContent = chosen.length < 2 ? `${chosen.length} selected · pick one more to compare` : `Compare ${chosen.length} ships ↓`;
   const ships = chosen.map(x => data.sets.flatMap(s => s.ships).find(s => id(s) === x)).filter(Boolean);
   box.hidden = ships.length === 0;
   if (!ships.length) return;
@@ -72,22 +84,110 @@ function syncPicks() {
     c.checked = on; c.disabled = !on && chosen.length >= 4; c.closest('tr').classList.toggle('sel', on);
   }
 }
-function render() { renderBar(); renderTable(); renderCompare(); }
 
-$('sets').onclick = e => { const b = e.target.closest('button'); if (!b) return; set = b.dataset.s; tier = 0; save(); render(); };
+/* ---- tree view: tiers as columns, upgrade paths as curves ---- */
+let NW = 150;
+const NH = 30, GX = 44, GY = 10, PAD = 16, HEAD = 30;
+function layoutTree(ships) {
+  const byId = new Map(ships.map(s => [s.id, s]));
+  const kids = new Map(), pars = new Map(), edges = [];
+  ships.forEach(s => { kids.set(s.id, []); pars.set(s.id, []); });
+  for (const s of ships) for (const t of s.to) { const c = byId.get(t); if (c && c.tier === s.tier + 1) { kids.get(s.id).push(t); pars.get(t).push(s.id); edges.push([s.id, t]); } }
+  const tiers = [...new Set(ships.map(s => s.tier))].sort((a, b) => a - b);
+  const cols = tiers.map(t => ships.filter(s => s.tier === t).sort((a, b) => a.name.localeCompare(b.name)).map(s => s.id));
+  const pos = new Map(); const reindex = () => cols.forEach(c => c.forEach((id, i) => pos.set(id, i)));
+  const mean = (ids, fallback) => ids.length ? ids.reduce((a, x) => a + pos.get(x), 0) / ids.length : fallback;
+  reindex();
+  // reduce crossings: order each column by the average position of its parents, then of its children (two rounds)
+  for (let round = 0; round < 3; round++) {
+    for (let i = 1; i < cols.length; i++) { cols[i].sort((a, b) => mean(pars.get(a), pos.get(a)) - mean(pars.get(b), pos.get(b)) || pos.get(a) - pos.get(b)); reindex(); }
+    for (let i = cols.length - 2; i >= 0; i--) { cols[i].sort((a, b) => mean(kids.get(a), pos.get(a)) - mean(kids.get(b), pos.get(b)) || pos.get(a) - pos.get(b)); reindex(); }
+  }
+  const tall = Math.max(...cols.map(c => c.length));
+  const H = HEAD + PAD * 2 + tall * (NH + GY) - GY, W = PAD * 2 + cols.length * NW + (cols.length - 1) * GX;
+  const at = new Map();
+  cols.forEach((c, ci) => { const off = (tall - c.length) * (NH + GY) / 2;
+    c.forEach((id, i) => at.set(id, { x: PAD + ci * (NW + GX), y: HEAD + PAD + off + i * (NH + GY) })); });
+  return { byId, edges, kids, pars, at, tiers, W, H };
+}
+let lay = null;
+const stat = (s, k) => { const [a, b] = s.stats[k]; return a === b ? b : `${a}→${b}`; };
+function renderTree() {
+  const ships = cur().filter(s => !curSet().classes.length || (s.cls || []).includes(cls));
+  if (!ships.length) { $('tree').innerHTML = '<p class="empty">No ships.</p>'; lay = null; return; }
+  const n = new Set(ships.map(x => x.tier)).size, room = $('tree').clientWidth || 1100;
+  NW = Math.max(112, Math.min(158, Math.floor((room - PAD * 2 - (n - 1) * GX) / n)));
+  lay = layoutTree(ships);
+  const { at, edges, W, H, tiers, byId } = lay;
+  const tierX = t => PAD + tiers.indexOf(t) * (NW + GX);
+  const path = ([a, b]) => { const p = at.get(a), q = at.get(b), x1 = p.x + NW, y1 = p.y + NH / 2, x2 = q.x, y2 = q.y + NH / 2, m = (x2 - x1) / 2;
+    return `M${x1},${y1} C${x1 + m},${y1} ${x2 - m},${y2} ${x2},${y2}`; };
+  $('tree').innerHTML = `<div class="tree" style="width:${W}px;height:${H}px">
+    ${tiers.map(t => `<div class="tlabel" style="left:${tierX(t)}px;width:${NW}px">Tier ${t}</div>`).join('')}
+    <svg width="${W}" height="${H}" aria-hidden="true">${edges.map(e => `<path d="${path(e)}" data-a="${esc(e[0])}" data-b="${esc(e[1])}"/>`).join('')}</svg>
+    ${ships.map(s => { const p = at.get(s.id);
+      return `<button type="button" class="node" data-id="${esc(s.id)}" style="left:${p.x}px;top:${p.y}px;width:${NW}px;height:${NH}px"
+        title="${esc(s.name)} · tier ${s.tier}${s.designer ? ' · ' + esc(s.designer) : ''}&#10;Shield ${stat(s, 'shield')} · Energy ${stat(s, 'energy')}&#10;Speed ${stat(s, 'speed')} · Turning ${stat(s, 'turning')} · Mass ${s.stats.mass[1]}">${esc(s.name)}</button>`; }).join('')}
+  </div>`;
+  $('treeHint').textContent = 'Hover a ship to trace its upgrade paths. Click it to add it to the comparison.';
+  syncTree();
+}
+// which ships/edges are on the lines through a node (everything it can upgrade to and everything leading to it)
+function lineage(id) {
+  const up = new Set([id]), down = new Set([id]);
+  const walk = (start, map, into) => { const st = [start]; while (st.length) for (const n of map.get(st.pop()) || []) if (!into.has(n)) { into.add(n); st.push(n); } };
+  walk(id, lay.pars, up); walk(id, lay.kids, down);
+  return { up, down };
+}
+function trace(id) {
+  const box = $('tree').firstElementChild; if (!box || !lay) return;
+  box.classList.toggle('tracing', !!id);
+  const l = id ? lineage(id) : null;
+  box.querySelectorAll('.node').forEach(n => n.classList.toggle('on', !!l && (l.up.has(n.dataset.id) || l.down.has(n.dataset.id))));
+  box.querySelectorAll('path').forEach(p => p.classList.toggle('on', !!l && ((l.up.has(p.dataset.a) && l.up.has(p.dataset.b)) || (l.down.has(p.dataset.a) && l.down.has(p.dataset.b)))));
+}
+function syncTree() {
+  const box = $('tree'); if (!lay) return;
+  box.querySelectorAll('.node').forEach(n => {
+    const i = chosen.indexOf(set + ':' + n.dataset.id), s = lay.byId.get(n.dataset.id);
+    n.classList.toggle('pick', i >= 0); n.style.setProperty('--pick', i >= 0 ? PICK[i] : 'transparent');
+    n.classList.toggle('faded', !!query && !(s.name + ' ' + (s.designer || '')).toLowerCase().includes(query));
+    n.setAttribute('aria-pressed', String(i >= 0));
+  });
+}
+$('tree').onmouseover = e => { const n = e.target.closest('.node'); trace(n ? n.dataset.id : null); };
+$('tree').onmouseleave = () => trace(null);
+$('tree').onfocusin = e => { const n = e.target.closest('.node'); if (n) trace(n.dataset.id); };
+$('tree').onfocusout = () => trace(null);
+$('tree').onclick = e => { const n = e.target.closest('.node'); if (!n) return; const k = set + ':' + n.dataset.id;
+  chosen = chosen.includes(k) ? chosen.filter(x => x !== k) : [...chosen, k].slice(-4); syncPicks(); syncTree(); renderCompare(); };
+
+function render() {
+  renderBar();
+  document.querySelectorAll('#views button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.v === view)));
+  $('treeView').hidden = view !== 'tree'; $('tableView').hidden = view !== 'table';
+  if (view === 'tree') renderTree(); else renderTable();
+  renderCompare();
+}
+
+$('fab').onclick = () => { if (chosen.length >= 2) $('compare').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+$('sets').onclick = e => { const b = e.target.closest('button'); if (!b) return; set = b.dataset.s; tier = 0; cls = (curSet().classes || [])[0] || ''; save(); render(); };
+$('classes').onclick = e => { const b = e.target.closest('button'); if (!b) return; cls = b.dataset.c; save(); render(); };
+$('views').onclick = e => { const b = e.target.closest('button'); if (!b) return; view = b.dataset.v; save(); render(); };
 $('tiers').onclick = e => { const b = e.target.closest('button'); if (!b) return; tier = +b.dataset.t; save(); render(); };
-$('search').oninput = e => { query = e.target.value.trim().toLowerCase(); renderTable(); };
+$('search').oninput = e => { query = e.target.value.trim().toLowerCase(); view === 'tree' ? syncTree() : renderTable(); };
 $('ships').tHead.onclick = e => { const h = e.target.closest('th[data-k]'); if (!h) return; const k = h.dataset.k;
   dir = k === key ? -dir : (k === 'name' || k === 'tier' ? 1 : -1); key = k; save(); renderTable(); };
 $('ships').tBodies[0].onchange = e => { const c = e.target.closest('input[data-id]'); if (!c) return;
-  chosen = c.checked ? [...chosen, c.dataset.id].slice(0, 4) : chosen.filter(x => x !== c.dataset.id); syncPicks(); renderCompare(); };
+  chosen = c.checked ? [...chosen, c.dataset.id].slice(0, 4) : chosen.filter(x => x !== c.dataset.id); syncPicks(); syncTree(); renderCompare(); };
 $('compare').onclick = e => { const r = e.target.closest('[data-rm]'); if (r) chosen = chosen.filter(x => x !== r.dataset.rm);
-  else if (e.target.id === 'clear') chosen = []; else return; syncPicks(); renderCompare(); };
+  else if (e.target.id === 'clear') chosen = []; else return; syncPicks(); syncTree(); renderCompare(); };
 
 (async () => {
   try { data = await (await fetch('ships.json?_=' + Date.now())).json(); }
   catch (e) { $('meta').textContent = 'failed to load data'; return; }
   if (!data.sets.some(s => s.id === set)) set = data.sets[0].id;
+  if (!(curSet().classes || []).includes(cls)) cls = (curSet().classes || [])[0] || '';
   $('meta').textContent = 'wiki data from ' + new Date(data.updated).toLocaleDateString();
   render();
 })();

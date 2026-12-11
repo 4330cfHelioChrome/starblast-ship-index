@@ -1,3 +1,5 @@
+![Starblast Ship Index](images/readme.png)
+
 # Starblast Ship Index
 
 An unofficial index of [Starblast.io](https://starblast.io) ships: browse, sort, filter and compare their stats.
@@ -5,13 +7,17 @@ A static site on GitHub Pages. No server to run.
 
 ## Features
 
-- Two ship sets: **Vanilla** and **MCST** (Multi-Class Ship Tree), filtered by tier, searchable by name or designer.
-- Sort by any column. The best value in each column of the current list is highlighted.
+- **Tree view**: the upgrade graph with one column per tier and curves for each upgrade path. Hover a ship to
+  trace everything it can upgrade to and everything that leads to it; the rest fades out. For MCST, pick one of the
+  four classes (Fighter, Heavy, Speedster, Support).
+- **Table view**: sort by any column, filter by tier. The best value in each column of the current list is
+  highlighted.
+- Two ship sets: **Vanilla** and **MCST** (Multi-Class Ship Tree). Search by name or designer.
 - Stats are shown as base → fully upgraded (shield, shield regen, energy, energy regen, turning, acceleration,
   speed; mass is fixed).
-- Select up to four ships to compare them side by side. The darker part of each bar is the base value, the
-  rest is what upgrades add.
-- Your last set, tier and sort order are remembered in the browser.
+- Select up to four ships (click them in the tree, or tick them in the table) and compare them side by side. The
+  darker part of each bar is the base value, the rest is what upgrades add.
+- Your last view, set, class, tier and sort order are remembered in the browser.
 
 ## Where the data comes from
 
@@ -19,10 +25,12 @@ The numbers come from the [Starblast Wiki](https://starblast.fandom.com) on Fand
 community and licensed CC BY-SA. They can differ from the game. Each ship name links to its wiki page.
 
 A GitHub Actions workflow reads the wiki's MediaWiki API (`api.php`) and parses the `Ship-Infobox` on every ship
-page of the two categories. The browser never calls the wiki: the page reads `ships.json`, which the build writes.
+page of the two categories, and the upgrade tables for the tree. The browser never calls the wiki: the page reads `ships.json`, which the build writes.
 
 - `parse.js` – turns a page's wikitext into numbers (`base/max` pairs, single values).
-- `build.js` – fetches both categories, writes `dist/` (page, `ships.json`, fonts). It fails if too few ships
+- `tree.js` – reads the "Upgrades To" tables (the Ships page for Vanilla, the four class pages for MCST). Cells
+  shared between rows (`rowspan`) are filled in first, then columns are picked by their header names.
+- `build.js` – fetches both categories and the tree pages, writes `dist/` (page, `ships.json`, fonts). It fails if too few ships
   parse, so a broken wiki edit or API change leaves the previous deploy online instead of replacing it with a
   half-empty site. Pages with a missing stat are skipped and listed in the build log.
 - `.github/workflows/pages.yml` – runs the tests and the build on every push, weekly, and on demand. The weekly
@@ -46,7 +54,9 @@ Fork the repository, then in Settings → Pages set Source to **GitHub Actions**
 
 - Only Vanilla and MCST ships for now. Other sets (U-Series, Nautic Series, Racing...) can be added to `SETS`
   in `build.js` once their pages are checked.
-- Stats are whatever the wiki says at build time.
+- Stats and upgrade paths are whatever the wiki says at build time. Vanilla paths check out (every ship leads to
+  the next tier); some MCST paths are missing or odd because the class pages are edited by hand, so the tree
+  only draws links between adjacent tiers.
 - Fonts: IBM Plex Sans (SIL Open Font License), served from `vendor/fonts`.
 
 ## Disclaimer

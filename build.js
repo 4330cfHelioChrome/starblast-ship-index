@@ -222,6 +222,7 @@ async function main() {
     delete s.image;
   }
   console.log(`Thumbnails: ${withImg} of ${sets.reduce((a, s) => a + s.ships.length, 0)} ships`);
+  await markLive(sets);
   fs.rmSync('dist', { recursive: true, force: true });
   fs.mkdirSync('dist', { recursive: true });
   fs.writeFileSync('dist/ships.json', JSON.stringify({ updated: new Date().toISOString(), imageHost: IMG_HOST, sets }));
@@ -234,6 +235,20 @@ async function main() {
   copyDir('vendor', 'dist/vendor');
   if (fs.existsSync('images')) copyDir('images', 'dist/images');
   console.log('Wrote dist/ (' + sets.map(s => `${s.name} ${s.ships.length}`).join(', ') + ')');
+}
+
+// Which sets are in the game's own mod rotation right now: starblast.io/modsinfo.json lists every official mod with an `active` flag.
+// Community mods are not in it (live: false); if the list cannot be read, `live` stays unset and the page keeps its plain order.
+const GAME_MOD = { useries: 'useries', br: 'battleroyale', alien: 'alienintrusion', nautic: 'nauticseries', src: 'src2', rumble: 'rumble',
+  ctf: 'ctf', dtm: 'dtm', mcst: 'mcst', sdc: 'sdc', racing: 'racing', escalation: 'escalation' };
+async function markLive(sets) {
+  try {
+    const info = JSON.parse(await getText('https://starblast.io/modsinfo.json'));
+    const active = new Set([info].flat(2).filter(m => m && m.active).map(m => m.mod_id));
+    if (!active.size) throw new Error('empty list');
+    for (const st of sets) st.live = st.id === 'vanilla' || (GAME_MOD[st.id] ? active.has(GAME_MOD[st.id]) : false);
+    console.log('In service: ' + sets.filter(x => x.live).map(x => x.name).join(', '));
+  } catch (e) { console.warn('modsinfo.json unavailable (' + e.message + '): sets keep their order'); }
 }
 
 if (require.main === module) main().catch(e => { console.error(e.message); process.exit(1); });

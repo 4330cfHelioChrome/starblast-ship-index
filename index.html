@@ -276,9 +276,10 @@ const viewer = (() => {
      so the picture at time t follows from t alone (speed and sideways error are hashed from k). */
   let firing = false;
   const hash = n => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
-  // Look taken from the wiki's ECP pictures: a shot is a short thin rounded bar (about a quarter of the ship long, a twentieth wide)
-  // pointing the way it flies, pale ship colour with a soft glow; type 2 is a pair of parallel bars. Speed is in ship lengths per second.
-  const LIFE = .9, LEN = .24, WID = .022, SPEEDK = 2.2;
+  // Look taken from the wiki's ship pictures: a shot is a small bright pill (white core, ship-colour edge, about a seventh of the ship long)
+  // inside a round, faint halo of the ship colour; type 2 is a pair. It leaves the gun fast and slows down (drag), so its distance after
+  // `age` seconds is v0 * (1 - e^(-DRAG * age)) / DRAG. Speed is in ship lengths per second.
+  const LIFE = 1.1, LEN = .09, WID = .02, SPEEDK = 2.8, DRAG = 1.8, BOOST = 1.8;
   function shots(t) {                                    // -> segments [x1,y1,z1, x2,y2,z2, alpha, size] in scene axes (head first); size grows with damage
     const out = []; if (!firing || !model || !model.guns || !model.bounds) return out;
     const sl = Math.max(.05, model.bounds.hi[0] - model.bounds.lo[0]);
@@ -291,7 +292,7 @@ const viewer = (() => {
           const a = Math.PI / 180 * ((hash(id + .5) - .5) * 2 * g.error + (j - (g.number - 1) / 2) * 4), c = Math.cos(a), sn = Math.sin(a);
           const dx = g.d[0] * c - g.d[1] * sn, dy = g.d[0] * sn + g.d[1] * c, age = tt - k * T;
           if (age < 0 || age > LIFE) continue;
-          const head = .1 * sl + v * age, tail = Math.max(0, head - LEN * (1 + (zf - 1) * .5) * sl), fade = age > LIFE * .8 ? (LIFE - age) / (LIFE * .2) : 1;
+          const head = .1 * sl + v * BOOST * (1 - Math.exp(-DRAG * age)) / DRAG, tail = Math.max(0, head - LEN * (1 + (zf - 1) * .5) * sl), fade = age > LIFE * .8 ? (LIFE - age) / (LIFE * .2) : 1;
           for (const off of g.type === 2 ? [-1, 1] : [0]) {           // double lasers: two bars side by side
             const ox = -dy * off * WID * zf * 1.6 * sl, oy = dx * off * WID * zf * 1.6 * sl;
             const A = scene([g.p[0] + dx * head + ox, g.p[1] + dy * head + oy, g.p[2]]), B = scene([g.p[0] + dx * tail + ox, g.p[1] + dy * tail + oy, g.p[2]]);
@@ -348,7 +349,12 @@ const viewer = (() => {
     bprog = compile(`attribute vec2 aClip; attribute vec2 aUv; attribute float aA; attribute float aZ; varying vec2 vUv; varying float vA;
       void main() { vUv = aUv; vA = aA; gl_Position = vec4(aClip, aZ, 1.0); }`,
       `precision mediump float; varying vec2 vUv; varying float vA; uniform vec3 uCol;
-      void main() { float d = length(vUv);                                                    // a rounded bar: bright core, soft glow if (d > 1.0) discard;
+      void main() {
+        if (vA < 0.0) {                                                           // the round halo round a shot (alpha is sent negative)
+          float r = length(vUv); if (r > 1.0) discard;
+          float a = (0.20 * (1.0 - r * r) + 0.09 * smoothstep(0.7, 0.95, r) * (1.0 - smoothstep(0.95, 1.0, r))) * -vA;
+          gl_FragColor = vec4(uCol * a, a); return; }
+        float d = length(vUv);                                                    // a rounded bar: bright core, soft glow if (d > 1.0) discard;
         float core = 1.0 - smoothstep(0.35, 0.7, d), glow = (1.0 - d) * 0.45;
         vec3 c = mix(uCol, vec3(1.0), core * 0.75);
         float a = (core + glow) * vA; gl_FragColor = vec4(c * a, a); }`);
@@ -443,6 +449,8 @@ const viewer = (() => {
           for (const [s1, sx, v] of [[out, -1, 1], [out, 1, 1], [0, 1, 0], [out, -1, 1], [0, 1, 0], [0, -1, 0]]) at(P, s1, sx, sx, v);
         }
         for (const [P, sx] of [[A, -1], [A, 1], [B, 1], [A, -1], [B, 1], [B, -1]]) at(P, 0, sx, sx, 0);
+        const C = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2, (A[2] + B[2]) / 2], R = (Math.hypot((A[0] - B[0]) * w / 2, (A[1] - B[1]) * h / 2) / 2 + half) * 1.9;
+        for (const [cx2, cy2] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]) V.push(C[0] + cx2 * R * 2 / w, C[1] + cy2 * R * 2 / h, cx2, cy2, -sh[i + 6], C[2]);
       }
       gl.useProgram(bprog);
       const sc3 = hsv(hue / 360, .6, 1).map(x => x / 255); gl.uniform3f(gl.getUniformLocation(bprog, 'uCol'), sc3[0], sc3[1], sc3[2]);
@@ -470,7 +478,9 @@ const viewer = (() => {
       for (let i = 0; i < sh.length; i += 8) {
         const A = tr(sh.slice(i, i + 3)), B = tr(sh.slice(i + 3, i + 6));
         if ((A[2] + B[2]) / 2 < 0 !== behind) continue;
-        const f = sh[i + 7];
+        const f = sh[i + 7], mx = cx + (A[0] + B[0]) / 2 * sc, my = cy - (A[1] + B[1]) / 2 * sc, R = (Math.hypot((A[0] - B[0]) * sc, (A[1] - B[1]) * sc) / 2 + Math.max(3, 3.5 * d) * Math.sqrt(f)) * 1.9;
+        const hg = ctx.createRadialGradient(mx, my, 0, mx, my, R); hg.addColorStop(0, `rgba(${ACCENT[0]},${ACCENT[1]},${ACCENT[2]},${.22 * sh[i + 6]})`); hg.addColorStop(1, `rgba(${ACCENT[0]},${ACCENT[1]},${ACCENT[2]},0)`);
+        ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(mx, my, R, 0, 7); ctx.fill();
         ctx.beginPath(); ctx.moveTo(cx + A[0] * sc, cy - A[1] * sc); ctx.lineTo(cx + B[0] * sc, cy - B[1] * sc);
         ctx.strokeStyle = `rgba(${ACCENT[0]},${ACCENT[1]},${ACCENT[2]},${.35 * sh[i + 6]})`; ctx.lineWidth = Math.max(5, 7 * d) * Math.sqrt(f); ctx.stroke();
         ctx.strokeStyle = `rgba(255,255,255,${.85 * sh[i + 6]})`; ctx.lineWidth = Math.max(2, 2.4 * d) * Math.sqrt(f); ctx.stroke();

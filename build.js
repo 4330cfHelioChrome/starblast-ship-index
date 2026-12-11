@@ -4,12 +4,17 @@
 const fs = require('fs');
 const path = require('path');
 const { toShip } = require('./parse');
+const { upgradeEdges, linkTargets } = require('./tree');
 
 const API = 'https://starblast.fandom.com/api.php';
 const UA = 'starblast-ship-index (static site built on GitHub Actions; github.com/4330cfHelioChrome/starblast-ship-index)';
+// Each set: the wiki category listing its ships, and the pages whose tables hold the upgrade paths.
+// The category misses a few ships (e.g. Delta-Fighter), so every ship named in the tables is loaded too.
 const SETS = [
-  { id: 'vanilla', name: 'Vanilla', category: 'Vanilla ships', min: 25 },
-  { id: 'mcst', name: 'MCST', category: 'MCST (Multi-Class Ship Tree) ships', min: 150 },
+  { id: 'vanilla', name: 'Vanilla', category: 'Vanilla ships', min: 25,
+    trees: [{ page: 'Ships', start: '== Vanilla Starblast ships ==' }] },
+  { id: 'mcst', name: 'MCST', category: 'MCST (Multi-Class Ship Tree) ships', min: 150,
+    trees: ['Fighter', 'Heavy', 'Speedster', 'Support'].map(c => ({ page: `MCST ${c} Class`, cls: c })) },
 ];
 
 async function api(params) {
@@ -54,20 +59,50 @@ function copyDir(from, to) {
   }
 }
 
+// The part of a page from `start` to the next top-level heading.
+function section(text, start) {
+  if (!start) return text;
+  const i = text.indexOf(start);
+  if (i < 0) return '';
+  const rest = text.slice(i + start.length);
+  const j = rest.search(/\n==[^=]/);
+  return j < 0 ? rest : rest.slice(0, j);
+}
+
 async function main() {
   const sets = [];
   for (const set of SETS) {
-    const titles = await members(set.category);
+    const members_ = await members(set.category);
+    const treeTexts = await wikitexts(set.trees.map(t => t.page));
+    const edgesBy = {}, clsBy = {};            // title -> targets / classes
+    const named = new Set();
+    for (const t of set.trees) {
+      const e = upgradeEdges(section(treeTexts[t.page] || '', t.start));
+      if (!Object.keys(e).length) throw new Error(`${set.name}: no upgrade table found on "${t.page}"`);
+      for (const [from, to] of Object.entries(e)) {
+        edgesBy[from] = [...new Set([...(edgesBy[from] || []), ...to])];
+        named.add(from); to.forEach(x => named.add(x));
+        if (t.cls) for (const x of [from, ...to]) (clsBy[x] = clsBy[x] || new Set()).add(t.cls);
+      }
+    }
+    const titles = [...new Set([...members_, ...named])];
     const texts = await wikitexts(titles);
     const ships = [], skipped = [];
     for (const t of titles) {
       const s = texts[t] && toShip(t, texts[t], set.id);
-      s ? ships.push(s) : skipped.push(t);
+      if (!s) { skipped.push(t); continue; }
+      s.id = t;
+      ships.push(s);
     }
-    console.log(`${set.name}: ${ships.length} ships, ${skipped.length} skipped${skipped.length ? ' (' + skipped.slice(0, 8).join(', ') + ')' : ''}`);
+    const known = new Set(ships.map(s => s.id));
+    for (const s of ships) {
+      s.to = (edgesBy[s.id] || []).filter(x => known.has(x) && x !== s.id);
+      if (clsBy[s.id]) s.cls = [...clsBy[s.id]];
+    }
+    console.log(`${set.name}: ${ships.length} ships, ${ships.reduce((a, s) => a + s.to.length, 0)} upgrade paths, ${skipped.length} skipped${skipped.length ? ' (' + skipped.slice(0, 8).join(', ') + ')' : ''}`);
     if (ships.length < set.min) throw new Error(`${set.name}: only ${ships.length} ships parsed (expected at least ${set.min}); keeping the previous deploy`);
     ships.sort((a, b) => a.tier - b.tier || a.name.localeCompare(b.name));
-    sets.push({ id: set.id, name: set.name, ships });
+    sets.push({ id: set.id, name: set.name, classes: set.trees.map(t => t.cls).filter(Boolean), ships });
   }
   fs.rmSync('dist', { recursive: true, force: true });
   fs.mkdirSync('dist', { recursive: true });

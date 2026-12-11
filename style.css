@@ -154,3 +154,21 @@ input[type=checkbox]:focus-visible { outline: 2px solid var(--text); outline-off
 @media (hover: none) { .tip { display: none; } }
 
 .thumb.ph { background: none; border-color: transparent; display: inline-block; }
+
+/* tree nodes with a picture: picture on top, name below */
+.node.card { display: flex; flex-direction: column; padding: 0; text-align: center; }
+.node.card .nimg { width: 100%; height: 38px; object-fit: cover; object-position: 30% 50%; background: #07080a; flex: none; display: block; }
+.node.card .nimg.ph { background: var(--bg); }
+.node .nn { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; width: 100%; padding: 0 6px; }
+.node.card .nn { line-height: 22px; font-size: 12.5px; }
+.node:not(.card) { line-height: 28px; }
+
+/* narrow windows: the ship column no longer sticks, so it cannot cover the stats while the table scrolls sideways */
+@media (max-width: 1000px) {
+  td.c-name { position: static; }
+  .who { max-width: 190px; }
+  .nm { white-space: normal; min-width: 0; }
+  .nm .dim { display: none; }
+  .thumb { width: 52px; height: 32px; }
+}
+@media (max-width: 640px) { .who { max-width: 150px; } }

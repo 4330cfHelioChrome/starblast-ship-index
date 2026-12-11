@@ -38,10 +38,17 @@
     }
     for (let c = 0; c < d; c++) {
       const tex = texAt(e.texture, c);
+      // texture coordinates as the editor sets them: across = angle round the section in half turns (repeated 2 or 4 times on long thin
+      // bodies), down = once from section c (top of the texture) to section c+1 (bottom)
+      const ring = .25 * (W[c] + W[c + 1] + H[c] + H[c + 1]) * 6.28, len = Math.abs(py[c] - py[c + 1]);
+      const rep = len > 0 && ring / len > 4 && f % 8 === 0 ? 4 : len > 0 && ring / len > 2 && f % 4 === 0 ? 2 : 1;
       for (let u = 0; u < f; u++) {
         const a = D + (c + 1) * f + u, b = D + c * f + u, n = D + c * f + (u + 1) % f, q = D + (c + 1) * f + (u + 1) % f;
-        if (u < f / 2) { m.faces.push({ i: [a, b, n], tex, part: 'body' }, { i: [q, a, n], tex, part: 'body' }); }
-        else { m.faces.push({ i: [a, b, q], tex, part: 'body' }, { i: [b, n, q], tex, part: 'body' }); }
+        const ua = ((o[u] - o[0] + Math.PI / 2) / Math.PI * rep) % 1;
+        let span = o[(u + 1) % f] - o[u]; if (span < 0) span += 2 * Math.PI;
+        const uh = ua + span / Math.PI * rep, T = .1, B = .9;           // T: section c (top of the texture), B: section c+1
+        if (u < f / 2) m.faces.push({ i: [a, b, n], tex, part: 'body', uv: [[ua, B], [ua, T], [uh, T]] }, { i: [q, a, n], tex, part: 'body', uv: [[uh, B], [ua, B], [uh, T]] });
+        else m.faces.push({ i: [a, b, q], tex, part: 'body', uv: [[ua, B], [ua, T], [uh, B]] }, { i: [b, n, q], tex, part: 'body', uv: [[ua, T], [uh, T], [uh, B]] });
       }
     }
   }
@@ -74,8 +81,11 @@
       const tex = texAt(e.texture, r);
       for (let h = 0; h < p; h++) {
         const n = (h + 1) % p;
-        m.faces.push({ i: [base + (r + 1) * p + h, base + r * p + h, base + r * p + n], tex, part: 'ring' },
-                     { i: [base + (r + 1) * p + n, base + (r + 1) * p + h, base + r * p + n], tex, part: 'ring' });
+        const ua = ((s[h] - s[0]) / Math.PI) % 1;
+        let span = s[n] - s[h]; if (span < 0) span += 2 * Math.PI;
+        const uh = ua + span / Math.PI, T = .1, B = .9;
+        m.faces.push({ i: [base + (r + 1) * p + h, base + r * p + h, base + r * p + n], tex, part: 'ring', uv: [[ua, B], [ua, T], [uh, T]] },
+                     { i: [base + (r + 1) * p + n, base + (r + 1) * p + h, base + r * p + n], tex, part: 'ring', uv: [[uh, B], [ua, B], [uh, T]] });
       }
     }
   }
@@ -107,7 +117,15 @@
     }
     for (let o = 0; o < p; o++) {
       const tex = texAt(e.texture, o), b = R + 4 * o, last = o >= p - 1;
-      const tri = (a, b2, c) => m.faces.push({ i: side === 1 ? [a, b2, c] : [b2, a, c], tex, part: 'wing' });
+      // texture coordinates by role: across the segment from its start (0) to its end (1); along the wing the leading edge is at the
+      // bottom of the texture, the trailing edge at the top, and the bump line sits in between depending on bump.position
+      const bumpV = 1 - (.1 + .8 * (.5 + .01 * bump.position));
+      const uvOf = idx => {
+        const li = idx - R, sec = Math.floor(li / 4), r = li % 4;
+        const role = sec === p ? (r === 0 ? 'lead' : 'trail') : (r === 0 ? 'lead' : r === 3 ? 'trail' : 'bump');
+        return [sec === o ? 0 : .9999, role === 'lead' ? .9 : role === 'trail' ? .1 : bumpV];
+      };
+      const tri = (a, b2, c) => { const i = side === 1 ? [a, b2, c] : [b2, a, c]; m.faces.push({ i, tex, part: 'wing', uv: i.map(uvOf) }); };
       tri(b, b + 1, b + 4); tri(b + 4, b + 1, b + 5); tri(b + 1, b + 3, b + 5);
       if (!last) tri(b + 5, b + 3, b + 7);
       if (e.doubleside) {

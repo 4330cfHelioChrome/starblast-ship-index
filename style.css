@@ -127,9 +127,6 @@ input[type=checkbox]:focus-visible { outline: 2px solid var(--text); outline-off
 .hint { color: var(--dim); font-size: 12px; margin: 8px 0 0; }
 @media (max-width: 640px) { .logo { width: 24px; height: 24px; } .tabs button { font-size: 14px; padding: 10px 0; } .tabs { margin-top: 12px; } }
 
-.fab { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 5; background: var(--accent); color: var(--bg); border: 0;
-  font: inherit; font-size: 13px; letter-spacing: .06em; padding: 9px 18px; cursor: pointer; box-shadow: 0 6px 24px rgba(0,0,0,.45); }
-.fab:hover { background: #fff; }
 .compare { margin: 22px 0 0; }
 
 /* ship sets: buttons on wide screens, a select on phones */
@@ -175,11 +172,15 @@ input[type=checkbox]:focus-visible { outline: 2px solid var(--text); outline-off
 
 /* ship editor code: button and dialog */
 th.c-code, td.c-code { width: 1%; padding-left: 4px; cursor: default; }
-.codebtn { background: none; border: 1px solid var(--dim); color: var(--text); font: 12px/1 var(--sans); letter-spacing: .02em; padding: 6px 7px; cursor: pointer; white-space: nowrap; }
-.codebtn b { color: var(--ok); font-weight: 700; }
-.codebtn:hover { color: var(--bg); background: var(--text); border-color: var(--text); }
-.codebtn:hover b { color: var(--bg); }
-.chip .codebtn { padding: 2px 6px; margin-left: 2px; }
+.codebtn { display: inline-flex; align-items: center; gap: 6px; background: none; border: 1px solid var(--line2); color: var(--dim); font: 12px/1 var(--sans); letter-spacing: .04em; padding: 6px 8px; cursor: pointer; white-space: nowrap; }
+.codebtn .lbl { display: none; font-weight: 700; }
+td.c-code { min-width: 74px; text-align: right; }   /* room for the label of a selected row's button, so selecting does not shift the columns */
+.codebtn:hover { color: var(--text); border-color: var(--dim); }
+/* a selected row's button is spelled out and bright */
+.codebtn.on { color: var(--bg); background: var(--text); border-color: var(--text); }
+.codebtn.on .lbl { display: inline; }
+.codebtn.on:hover { background: #fff; }
+.chip .codebtn { padding: 3px 6px; margin-left: 2px; }
 .codedlg { background: var(--panel); color: var(--text); border: 1px solid var(--line2); padding: 0; width: min(760px, calc(100vw - 24px)); max-height: calc(100vh - 40px); }
 .codedlg::backdrop { background: rgba(0,0,0,.6); }
 .codedlg[open] { display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; }
@@ -278,14 +279,13 @@ footer a.gh:hover { color: var(--text); }
 /* hints and spacing */
 .swipe { color: var(--dim); font-size: 12px; margin: 6px 0 0; }
 .swipe[hidden] { display: none; }
-body.has-fab { padding-bottom: 72px; }
 
 /* touch screens (phones and tablets, whatever their width): bigger things to press */
 @media (pointer: coarse) {
   input[type=checkbox] { width: 26px; height: 26px; }
   input[type=checkbox]::after { width: 13px; height: 7px; }
   td.c-pick, th.c-pick { padding-left: 10px; padding-right: 6px; }
-  .codebtn { min-width: 46px; min-height: 36px; }
+  .codebtn { min-width: 40px; min-height: 36px; justify-content: center; }
   .info { width: 40px; height: 40px; }
   .more-select, .set-select, select { min-height: 40px; }
   .opts button, .dtabs button, .vbtns button { min-height: 38px; }
@@ -296,15 +296,6 @@ body.has-fab { padding-bottom: 72px; }
   .node { min-height: 0; }
 }
 
-/* 3D / code buttons: a labelled button in the table, a badge on every tree node, both always visible */
-th.c-code { white-space: nowrap; font-size: 11px; cursor: default; }
-.nview { position: absolute; z-index: 2; width: 30px; height: 20px; padding: 0; background: var(--bg); border: 1px solid var(--dim); color: var(--ok); font: 700 11px/1 var(--sans); letter-spacing: .04em; cursor: pointer; }
-.nview:hover { background: var(--text); color: var(--bg); border-color: var(--text); }
-.node.hascode .nn { padding-right: 34px; }
-.node.card.hascode .nn { padding-right: 6px; }
-.tracing .nview { opacity: .5; }
-@media (pointer: coarse) { .nview { width: 38px; height: 28px; font-size: 12px; } .node.hascode:not(.card) .nn { padding-right: 42px; } }
-
 /* link to the sister site */
 .mastr { display: inline-flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; }
 .sitelink { color: var(--text); text-decoration: none; border: 1px solid var(--line2); padding: 4px 12px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; }
@@ -313,4 +304,20 @@ th.c-code { white-space: nowrap; font-size: 11px; cursor: default; }
 footer a { color: var(--text); }
 
 /* medium desktops: tighter cells so the whole table, with its View button, fits without sideways scrolling */
-@media (min-width: 1100px) and (max-width: 1400px) { th, td { padding-left: 8px; padding-right: 8px; } }
+@media (min-width: 1100px) and (max-width: 1400px) { th, td { padding-left: 7px; padding-right: 7px; } }
+
+/* the selection bar: appears once ships are selected, with a big 3D button for each */
+.selbar { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 5; display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; justify-content: center;
+  max-width: calc(100vw - 24px); padding: 8px 10px; background: var(--panel); border: 1px solid var(--dim); box-shadow: 0 8px 28px rgba(0,0,0,.55); }
+.selbar[hidden] { display: none; }
+.selship { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; }
+.selship i { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.selname { max-width: 14ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.selview, .selcmp { display: inline-flex; align-items: center; gap: 6px; background: var(--accent); color: var(--bg); border: 0; font: inherit; font-size: 12px; letter-spacing: .06em; padding: 7px 12px; cursor: pointer; white-space: nowrap; }
+.selview:hover, .selcmp:hover { background: #fff; }
+.selcmp { background: none; color: var(--text); border: 1px solid var(--dim); }
+.selcmp:hover { background: var(--text); color: var(--bg); }
+.selclear { background: none; border: 0; color: var(--dim); font-size: 20px; line-height: 1; padding: 2px 8px; cursor: pointer; }
+.selclear:hover { color: var(--text); }
+body.has-fab { padding-bottom: 96px; }
+@media (max-width: 640px) { .selbar { bottom: 8px; padding: 8px; } .selview, .selcmp { padding: 10px 12px; } .selname { max-width: 10ch; } }

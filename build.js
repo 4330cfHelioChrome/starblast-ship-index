@@ -47,6 +47,11 @@ const SCRIPT_SETS = [
   // mods kept in a repository: the archive only links the repository, so the script files are named here
   { id: 'aow', name: 'Alpha Orionis War', archive: 'Alpha Orionis War', min: 60,
     files: ['AOW BETA (I).js', 'AOW MU (II).js', 'AOW PI (III).js', 'AOW EPSILON(IV).js', 'AOW ACAMAR (VIII).js'].map(f => `GoldmanAerospace/AOW/master/${f}`) },
+  { id: 'prototypes', name: 'Starblast Prototypes', archive: 'Starblast Prototypes', min: 25,
+    files: ["avalanche.js", "brrrt.js", "burstcharger.js", "cupoladef.js", "dblast.js", "fivestars.js", "flea.js", "fusionburner.js", "harbinger.js", "hotswap.js",
+      "hyperspeedsters.js", "inferno.js", "linker.js", "lobster.js", "longlegs.js", "niteracer.js", "onmypos.js", "shadow-phoenix.js", "sidewinder.js", "splitter.js",
+      "stealth1.js", "stinger.js", "swordnshield.js", "turtle.js", "umonitor.js", "unstablecore.js", "virtualblade.js", "wyvern-malefor.js"].map(f => `Bhpsngum/Uranus-Starblast-Prototypes/master/ships/${f}`) },
+  { id: 'arena', name: 'Arena Mod', archive: 'Arena Mod Remake/Recontinuation', min: 40, files: ['Bhpsngum/Arena-mod-remake/main/releases/Arena_Mod_v4.0.0_Main.js'] },
   { id: 'starfleet', name: 'Starfleet', archive: 'Starfleet', min: 10, files: ['InterdictorSD/starfleetships-public/master/Alliance-Mod-alpha'] },
   { id: 'anarchy', name: 'Anarchy', archive: 'Anarchy Mod', min: 20, files: ['MALEFOR27/Anarchy/master/starblast-mod_Anarchy_v1.5.txt'] },
 ];
@@ -200,7 +205,7 @@ async function main() {
     let skipped = 0;
     for (const src of sources) for (const o of scriptShips(await getText(src.raw))) {
       const s = shipFromScript(o, set.id, src.link);
-      if (!s) { skipped++; continue; }
+      if (!s || s.stats.shield[1] < 1) { skipped++; continue; }   // utility ships (spectator, cameras) have no real shield
       if (seen.has(s.id)) continue;           // a script can list a ship twice, and seasons share ships
       seen.add(s.id); s.to = []; if (set.files) s.src = src.raw; ships.push(s);
     }
@@ -221,9 +226,10 @@ async function main() {
   fs.mkdirSync('dist', { recursive: true });
   fs.writeFileSync('dist/ships.json', JSON.stringify({ updated: new Date().toISOString(), imageHost: IMG_HOST, sets }));
   const version = Date.now().toString(36);
-  fs.writeFileSync('dist/index.html', fs.readFileSync('index.html', 'utf8').replace('style.css', `style.css?v=${version}`).replace('src="model.js"', `src="model.js?v=${version}"`));
+  fs.writeFileSync('dist/index.html', fs.readFileSync('index.html', 'utf8').replace('style.css', `style.css?v=${version}`).replace('src="model.js"', `src="model.js?v=${version}"`).replace('src="parse.js"', `src="parse.js?v=${version}"`));
   fs.copyFileSync('style.css', 'dist/style.css');
   fs.copyFileSync('model.js', 'dist/model.js');
+  fs.copyFileSync('parse.js', 'dist/parse.js');
   copyDir('vendor', 'dist/vendor');
   if (fs.existsSync('images')) copyDir('images', 'dist/images');
   console.log('Wrote dist/ (' + sets.map(s => `${s.name} ${s.ships.length}`).join(', ') + ')');

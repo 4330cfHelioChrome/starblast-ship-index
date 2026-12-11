@@ -284,13 +284,13 @@ const viewer = (() => {
   // inside a round, faint halo of the ship colour (laser type 2, as on the Pulse-Fighter, is still one shot). It leaves the gun fast and slows down (drag), so its distance after
   // `age` seconds is v0 * (1 - e^(-DRAG * age)) / DRAG. Speed is in ship lengths per second.
   const SLREF = 2;   // sizes and speeds are in units of a 2-unit ship (Fly), the same for every ship, so a bigger ship has relatively smaller shots
-  const LIFE = 1.1, LEN = .14, WID = .018, SPEEDK = 2.1, DRAG = .8, BOOST = 1.2;
+  const LIFE = 1.1, LEN = .14, WID = .022, SPEEDK = 3, DRAG = .8, BOOST = 1.2;
   function shots(t) {                                    // -> segments [x1,y1,z1, x2,y2,z2, alpha, size, seed] in scene axes (head first); size grows with damage
     const out = []; if (!firing || !model || !model.guns || !model.bounds) return out;
     const sl = SLREF;
     model.guns.forEach((g, gi) => {
       const T = 1 / Math.max(.5, Math.min(20, g.rate)), tt = t;                                        // every gun with the same rate fires at the same moment
-      const zf0 = Math.max(.5, Math.min(4.5, Math.sqrt((g.damage[0] + g.damage[1]) / 2 / 12)));   // damage 12 = normal size, 48 = double, capped at 4.5x
+      const zf0 = Math.max(1, Math.min(4.5, Math.sqrt((g.damage[0] + g.damage[1]) / 2 / 12)));   // damage 12 = normal size, 48 = double, capped at 4.5x
       // dozens of bullets with almost no spread leave together and overlap: one big shot, thicker with the count (and a long bar for type 2)
       const agg = g.number >= 8 && !(g.spread > 2), hn = agg ? 1 + (g.type === 2 ? .3 : 1) * Math.sqrt(g.number - 1) : 1, lf = agg && g.type === 2 ? 1 + .06 * (g.number - 1) : 1;   // type 2: a long bar; type 1: a round blob
       const zf = zf0 * Math.pow(hn, 2 / 3);

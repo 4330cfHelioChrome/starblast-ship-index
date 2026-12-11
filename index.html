@@ -46,8 +46,14 @@
   <div id="paneModel" class="dpane" role="tabpanel">
     <div class="cvwrap"><canvas id="modelCv" aria-label="3D preview of the ship; drag to rotate, scroll to zoom" tabindex="0"></canvas><p id="modelEmpty" class="cvempty" hidden>No 3D data for this ship</p></div>
     <div class="vbar"><span class="dim">Drag to rotate · scroll to zoom · <span class="legend-dot"></span> cannons</span>
-      <label class="hue">Colour <input type="range" id="hue" min="0" max="359" value="190" aria-label="Ship colour"></label><span class="vbtns"><button type="button" data-view="top">Top</button><button type="button" data-view="side">Side</button><button type="button" data-view="front">Front</button><button type="button" data-view="iso">3D</button></span></div>
-    <p class="dim vnote">Approximate preview: the shape follows the ship editor; colours come from the texture numbers, without the textures' patterns.</p>
+      <span class="vbtns"><button type="button" data-view="top">Top</button><button type="button" data-view="side">Side</button><button type="button" data-view="front">Front</button><button type="button" data-view="iso">3D</button></span></div>
+    <div class="huebox" role="group" aria-labelledby="hueLbl">
+      <span class="huelbl" id="hueLbl">Ship colour</span>
+      <span class="swatches" id="swatches"><button type="button" data-h="0" aria-label="Red" title="Red" style="--sw:hsl(0 100% 65%)"></button><button type="button" data-h="28" aria-label="Orange" title="Orange" style="--sw:hsl(28 100% 65%)"></button><button type="button" data-h="55" aria-label="Yellow" title="Yellow" style="--sw:hsl(55 100% 65%)"></button><button type="button" data-h="130" aria-label="Green" title="Green" style="--sw:hsl(130 100% 65%)"></button><button type="button" data-h="190" aria-label="Cyan" title="Cyan" style="--sw:hsl(190 100% 65%)"></button><button type="button" data-h="225" aria-label="Blue" title="Blue" style="--sw:hsl(225 100% 65%)"></button><button type="button" data-h="275" aria-label="Purple" title="Purple" style="--sw:hsl(275 100% 65%)"></button><button type="button" data-h="325" aria-label="Pink" title="Pink" style="--sw:hsl(325 100% 65%)"></button></span>
+      <input type="range" id="hue" min="0" max="359" step="1" value="190" aria-labelledby="hueLbl" aria-valuetext="190 degrees">
+      <output id="hueOut" for="hue">190°</output>
+    </div>
+    <p class="dim vnote">Approximate preview: the shape follows the ship editor; the textures are new drawings in the same style, not the game's own.</p>
   </div>
   <div id="paneCode" class="dpane" role="tabpanel" hidden><textarea id="codeText" readonly spellcheck="false" wrap="off"></textarea></div>
   <div class="dfoot"><span id="codeStatus" class="dim"></span><button type="button" id="codeCopy" class="dbtn">Copy code</button></div>
@@ -419,7 +425,18 @@ const viewer = (() => {
     redraw();
   }
   window.addEventListener('resize', () => { if (dlg.open) redraw(); });
-  $('hue').addEventListener('input', e => { hue = +e.target.value; ACCENT = hsv(hue / 360, .7, 1); redraw(); });
+  // the colour control: slider, quick swatches and a readout, kept in step; the last colour is remembered
+  const setHue = (h, save = true) => {
+    hue = ((Math.round(h) % 360) + 360) % 360; ACCENT = hsv(hue / 360, .7, 1);
+    const r = $('hue'); r.value = hue; r.setAttribute('aria-valuetext', hue + ' degrees');
+    $('hueOut').textContent = hue + '°'; r.style.setProperty('--thumb', `hsl(${hue} 100% 65%)`);
+    document.querySelectorAll('#swatches button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.h === hue)));
+    if (save) { try { localStorage.setItem('ship-index:hue', String(hue)); } catch (e) {} }
+    redraw();
+  };
+  $('hue').addEventListener('input', e => setHue(+e.target.value));
+  $('swatches').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setHue(+b.dataset.h); });
+  try { const h = parseInt(localStorage.getItem('ship-index:hue'), 10); if (Number.isFinite(h)) setHue(h, false); else setHue(hue, false); } catch (e) { setHue(hue, false); }
   return { show(m) { load(m); zoom = 1; view('iso'); }, view, redraw, webgl: !!gl };
 })();
 document.querySelectorAll('.vbtns button').forEach(b => b.onclick = () => viewer.view(b.dataset.view));

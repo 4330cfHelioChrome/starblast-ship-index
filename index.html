@@ -365,12 +365,12 @@ const viewer = (() => {
         if (vA < 0.0) { float r = length(vUv); if (r > 1.0) discard; float f = 1.0 - r * r; float a = 0.4 * f * -vA; gl_FragColor = vec4(uCol * a, a); return; }
         if (vG < 0.0) {                                                                   // a trailing fragment: a small rounded piece with a bright middle
           float asp = -vG; vec2 f = abs(vUv) - vec2(asp - 0.8, 0.0); float sd = length(max(f, 0.0)) - 0.8;
-          float fb = 1.0 - smoothstep(-0.15, 0.15, sd), rm = length(vUv / vec2(asp, 1.0));
+          float fb = 1.0 - smoothstep(-0.7, 0.45, sd), rm = length(vUv / vec2(asp, 1.0));   // soft edges: pieces are blurred
           vec3 fc = uCol * fb * 0.9 + mix(uCol, vec3(1.0), 0.85) * (1.0 - smoothstep(0.0, 0.7, rm)) * fb + uCol * pow(1.0 - smoothstep(0.0, 2.6, length(vUv)), 2.0) * 0.45;
           fc *= 1.3; gl_FragColor = vec4(fc * vA, clamp(max(fc.r, max(fc.g, fc.b)), 0.0, 1.0) * vA); return; }
         float bl = vG; vec2 p = vUv;
-        vec2 q = abs(p) - vec2(bl - 0.8, 0.2); float sdf = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.8;   // a flat body with well rounded corners (round ends, but not a full capsule), as in the pictures
-        float body = 1.0 - smoothstep(-0.06, 0.06, sdf), tube = 1.0 - 0.35 * smoothstep(0.2, 1.0, abs(p.y));
+        float ea = min(1.9, bl), ex = max(abs(p.x) - (bl - ea), 0.0) / ea;                      // the ends are long stretched curves (an ellipse longer than it is wide), not round caps
+        float er = length(vec2(ex, p.y)), body = 1.0 - smoothstep(0.88, 1.0, er), tube = 1.0 - 0.35 * smoothstep(0.2, 1.0, abs(p.y));
         float rear = smoothstep(bl, -bl, p.x);                                       // 0 at the front, 1 at the rear
         float rc = length(p - vec2(-0.55 * bl, 0.0));                                // the highlight: a glow in the rear half of the shot, centred across it (seen from above with the shot flying up, that is the lower part), no hard edge
         float core = pow(1.0 - smoothstep(0.0, 1.0, rc), 1.6), bloom = pow(1.0 - smoothstep(0.0, 3.2, rc), 2.0) * 1.1;
@@ -475,8 +475,8 @@ const viewer = (() => {
         // pieces shed behind the shot: each smaller and fainter than the one before, a little off the line, and they trail further as the shot ages
         const spd = k => .25 + .9 * hashf(seed * 11 + k * 13);                           // every piece drifts back at its own speed, so the gaps change as the shot ages
         for (let k = 0; k < n; k++) {
-          const sz = fh * Math.pow(.82, k) * (.85 + .3 * hashf(seed * 31 + k * 5)), asp = 1 + .5 * hashf(seed * 17 + k) + .1 * k;
-          back += (sz * asp + fh * (.1 + .1 * k + .35 * hashf(seed * 53 + k * 3))) * (1 + life * spd(k)) * (k ? 1 : .6);
+          const sz = fh * Math.pow(.82, k) * (.85 + .3 * hashf(seed * 31 + k * 5)), asp = 1 + 2.6 * Math.pow(hashf(seed * 17 + k), 1.5);   // pieces differ a lot in length
+          back += (sz * asp + fh * (-.25 + .12 * k + .5 * hashf(seed * 53 + k * 3))) * (1 + life * spd(k)) * (k ? 1 : .6);   // gaps may be negative: pieces can overlap
           quad(-back, sz, -asp - 1.6, asp + 1.6, -3.2 + (hashf(seed * 7 + k) - .5) * .7, 3.2 + (hashf(seed * 7 + k) - .5) * .7, al * Math.pow(.78, k), -asp);
           back += sz * asp;
         }

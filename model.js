@@ -174,7 +174,7 @@
       m.lasers.push([.01 * y * sc, .01 * x * sc, .01 * z * sc]);
       m.guns.push({ p: [.01 * y * sc, .01 * x * sc, .01 * z * sc], d: [-Math.cos(ang), 0 - Math.sin(ang) * side, 0],
         rate: num(l.rate, 1), speed: [num(sp[0], 100), num(sp[sp.length - 1], 100)], damage: [num(dm[0], 0), num(dm[dm.length - 1], 0)],
-        number: Math.max(1, Math.min(100, num(l.number, 1))), spread: num(l.spread), error: num(l.error, 0), type: num(l.type, 1) });
+        number: Math.max(1, Math.min(100, num(l.number, 1))), spread: num(l.spread), recoil: num(l.recoil), error: num(l.error, 0), type: num(l.type, 1) });
     };
     for (const l of list(ship.lasers)) gun(num(l.x), num(l.y), num(l.z), l, 1);   // (compiled lasers: `angle` is the direction, `spread` the fan)
     // a body's own `angle` turns it about its offset, so its gun points that way (Odyssey's side guns with angle 180 fire backwards);

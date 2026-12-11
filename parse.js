@@ -68,7 +68,7 @@ function toShip(title, wikitext, setId, opts = {}) {
   return {
     name, set: setId, tier, stats,
     designer: plain(f.designer) || null,
-    image: plain(f.image).replace(/^(file|image):/i, '') || null,   // wiki file name; build.js turns it into a thumbnail URL
+    image: plain(f.image).split('|')[0].trim().replace(/^(file|image):/i, '') || null,   // wiki file name; build.js turns it into a thumbnail URL
     link: 'https://starblast.fandom.com/wiki/' + encodeURIComponent(title.replace(/ /g, '_')),
   };
 }

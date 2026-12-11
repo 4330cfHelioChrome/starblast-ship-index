@@ -21,6 +21,12 @@
     <a href="https://starblast.fandom.com" target="_blank" rel="noopener">Starblast Wiki</a> (community-edited, CC BY-SA)
     and can differ from the game. Unofficial fan project, not affiliated with Starblast.io.</p>
 </div>
+<dialog id="codeDlg" class="codedlg" aria-labelledby="codeTitle">
+  <div class="dhead"><h2 id="codeTitle">Editor code</h2><button type="button" id="codeClose" class="dclose" aria-label="Close">×</button></div>
+  <p class="dnote" id="codeNote"></p>
+  <textarea id="codeText" readonly spellcheck="false" wrap="off"></textarea>
+  <div class="dfoot"><span id="codeStatus" class="dim"></span><button type="button" id="codeCopy" class="dbtn">Copy</button></div>
+</dialog>
 <div id="tip" class="tip" hidden role="tooltip"></div>
 <button type="button" id="fab" class="fab" hidden></button>
 <script>
@@ -65,14 +71,16 @@ function renderTable() {
   for (const [k] of COLS) best[k] = Math.max(...list.map(s => s.stats[k][1]));
   const arrow = k => k === key ? (dir > 0 ? ' ▲' : ' ▼') : '';
   const th = (k, label, cls = '') => `<th scope="col" data-k="${k}" class="${cls} ${k === key ? 'on' : ''}" aria-sort="${k === key ? (dir > 0 ? 'ascending' : 'descending') : 'none'}">${label}${arrow(k)}</th>`;
-  $('ships').tHead.innerHTML = `<tr><th class="c-pick"></th>${th('name', 'Ship')}${th('tier', 'Tier', 'r')}${COLS.map(([k, l]) => th(k, l, 'r')).join('')}</tr>`;
+  const code = list.some(canCode);
+  $('ships').tHead.innerHTML = `<tr><th class="c-pick"></th>${th('name', 'Ship')}${th('tier', 'Tier', 'r')}${COLS.map(([k, l]) => th(k, l, 'r')).join('')}${code ? '<th class="c-code"></th>' : ''}</tr>`;
   $('ships').tBodies[0].innerHTML = list.length ? list.map(s => {
     const on = chosen.includes(id(s)), full = !on && chosen.length >= 4;
     return `<tr class="${on ? 'sel' : ''}"><td class="c-pick"><input type="checkbox" data-id="${esc(id(s))}" ${on ? 'checked' : ''} ${full ? 'disabled' : ''} aria-label="Compare ${esc(s.name)}"></td>
       <td class="c-name"><span class="who">${pic(s, 'thumb') || '<span class="thumb ph"></span>'}<span class="nm"><a href="${esc(s.link)}" target="_blank" rel="noopener" title="Open on the wiki">${esc(s.name)}</a>${s.designer ? ` <span class="dim">by ${esc(s.designer)}</span>` : ''}</span></span></td>
       <td class="r dim">${s.tier || '–'}</td>
-      ${COLS.map(([k]) => { const [a, b] = s.stats[k]; return `<td class="r ${b === best[k] ? 'top' : ''}">${a === b ? b : `<span class="dim">${a} →</span> ${b}`}</td>`; }).join('')}</tr>`;
-  }).join('') : `<tr><td colspan="${COLS.length + 3}" class="empty">No ships match.</td></tr>`;
+      ${COLS.map(([k]) => { const [a, b] = s.stats[k]; return `<td class="r ${b === best[k] ? 'top' : ''}">${a === b ? b : `<span class="dim">${a} →</span> ${b}`}</td>`; }).join('')}
+      ${code ? `<td class="c-code">${canCode(s) ? codeBtn(s) : ''}</td>` : ''}</tr>`;
+  }).join('') : `<tr><td colspan="${COLS.length + 4}" class="empty">No ships match.</td></tr>`;
 }
 function renderCompare() {
   const box = $('compare');
@@ -82,7 +90,7 @@ function renderCompare() {
   if (!ships.length) return;
   const scale = {};
   for (const [k] of COLS) scale[k] = Math.max(...ships.map(s => s.stats[k][1]), 1);   // bars are relative to the ships being compared
-  box.innerHTML = `<div class="chips">${ships.map((s, i) => `<span class="chip"><i style="background:${PICK[i]}"></i>${pic(s, 'chipimg')}${esc(s.name)} <span class="dim">T${s.tier}${s.set === 'mcst' ? ' MCST' : ''}</span>
+  box.innerHTML = `<div class="chips">${ships.map((s, i) => `<span class="chip"><i style="background:${PICK[i]}"></i>${pic(s, 'chipimg')}${esc(s.name)} <span class="dim">T${s.tier}${s.set === 'mcst' ? ' MCST' : ''}</span>${canCode(s) ? codeBtn(s) : ''}
       <button type="button" data-rm="${esc(id(s))}" aria-label="Remove ${esc(s.name)}">×</button></span>`).join('')}<button type="button" class="clear" id="clear">Clear</button></div>
     <div class="cmp">${COLS.map(([k, l]) => `<div class="row"><div class="lab">${l}</div><div class="bars">${ships.map((s, i) => { const [a, b] = s.stats[k];
       return `<div class="bar2"><span class="fill" style="width:${(b / scale[k] * 100).toFixed(1)}%;background:${PICK[i]}"><span class="base" style="width:${b ? (a / b * 100).toFixed(1) : 0}%"></span></span><span class="num">${a === b ? b : `${a} → ${b}`}</span></div>`; }).join('')}</div></div>`).join('')}</div>`;
@@ -94,6 +102,67 @@ function syncPicks() {
     c.checked = on; c.disabled = !on && chosen.length >= 4; c.closest('tr').classList.toggle('sel', on);
   }
 }
+
+/* ---- vanilla ship code for the Starblast ship editor ----
+   Fetched from the editor's own page when a button is pressed, in the visitor's browser. Nothing is stored here:
+   the ship models belong to Neuronality, so this site only reads them live and links back. */
+const EDITOR_URL = 'https://starblast.data.neuronality.com/shipeditor/index.html';
+let editorShips = null;                    // lower-case ship name -> object literal text from the editor page
+const scripts = {};
+const loadScript = src => scripts[src] || (scripts[src] = new Promise((ok, no) => { const t = document.createElement('script'); t.src = src; t.onload = ok; t.onerror = () => no(new Error('could not load ' + src)); document.head.appendChild(t); }));
+function braceMatch(text, start) {         // the {...} object literal that starts at `start`
+  let d = 0, q = null;
+  for (let i = start; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '\\') i++; else if (c === q) q = null; continue; }
+    if (c === '"' || c === "'") { q = c; continue; }
+    if (c === '{') d++; else if (c === '}' && --d === 0) return text.slice(start, i + 1);
+  }
+  return null;
+}
+async function editorCode(name) {
+  if (!editorShips) {
+    const res = await fetch(EDITOR_URL);
+    if (!res.ok) throw new Error('the ship editor answered HTTP ' + res.status);
+    const html = await res.text();
+    editorShips = new Map();
+    for (const m of html.matchAll(/\.add\(\{name:"([^"]+)"/g)) { const lit = braceMatch(html, m.index + 5); if (lit) editorShips.set(m[1].toLowerCase(), lit); }
+    if (!editorShips.size) { editorShips = null; throw new Error('no ships found in the editor page (its format may have changed)'); }
+  }
+  const lit = editorShips.get(name.toLowerCase());
+  if (!lit) return null;
+  await Promise.all([loadScript('vendor/json5.min.js'), loadScript('vendor/js2coffee.js')]);
+  // the page is minified: undo !0 / !1 / void 0 and the editor's own arrayMult(list, factor) helper
+  const plain = lit.replace(/arrayMult\((\[[^\]]*\]),\s*(-?[\d.]+)\)/g, (m, a, n) => JSON.stringify(JSON.parse(a).map(x => x * n)))
+    .replace(/!0/g, 'true').replace(/!1/g, 'false').replace(/void 0/g, 'null');
+  const ship = JSON5.parse(plain);
+  delete ship.typespec;
+  // same conversion as the Ship Mod Export code converter: the ship as CoffeeScript, starting with "return"
+  return 'return ' + js2coffee.build('model=' + JSON5.stringify(ship)).code;
+}
+const canCode = s => s.set === 'vanilla';
+const codeBtn = s => `<button type="button" class="codebtn" data-code="${esc(s.id)}" data-set="${esc(s.set)}" title="Ship editor code" aria-label="Ship editor code for ${esc(s.name)}">&lt;/&gt;</button>`;
+const dlg = $('codeDlg');
+async function openCode(setId, shipId) {
+  const s = data.sets.flatMap(x => x.ships).find(x => x.set === setId && x.id === shipId); if (!s) return;
+  $('codeTitle').textContent = s.name + ' · ship editor code';
+  $('codeNote').innerHTML = 'Read live from the <a href="https://starblast.io/shipeditor/" target="_blank" rel="noopener">Starblast ship editor</a>. Paste it into the editor\'s code pane, or save it as a .txt file and use Load ship. The model belongs to Neuronality.';
+  $('codeText').value = ''; $('codeStatus').textContent = 'Loading…'; $('codeCopy').disabled = true;
+  if (!dlg.open) dlg.showModal();
+  try {
+    const code = await editorCode(s.name);
+    if (code == null) { $('codeStatus').textContent = 'This ship is not in the editor\'s ship list.'; return; }
+    $('codeText').value = code; $('codeStatus').textContent = code.split('\n').length + ' lines'; $('codeCopy').disabled = false;
+  } catch (e) { $('codeStatus').textContent = 'Could not load: ' + e.message; }
+}
+$('codeCopy').onclick = async () => {
+  const t = $('codeText'); t.select();
+  try { await navigator.clipboard.writeText(t.value); $('codeStatus').textContent = 'Copied'; }
+  catch (e) { try { document.execCommand('copy'); $('codeStatus').textContent = 'Copied'; } catch (e2) { $('codeStatus').textContent = 'Press Ctrl+C to copy'; } }
+};
+$('codeClose').onclick = () => dlg.close();
+dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });   // click on the backdrop
+document.addEventListener('click', e => { const b = e.target.closest('[data-code]'); if (b) openCode(b.dataset.set, b.dataset.code); });
 
 /* ---- tree view: tiers as columns, upgrade paths as curves ---- */
 let NW = 150, NH = 30;                 // node size; nodes get a picture when the tree is small enough

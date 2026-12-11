@@ -166,7 +166,23 @@
     const sc = num(ship.scale, 1);
     if (sc !== 1) for (const p of m.vertices) { p[0] *= sc; p[1] *= sc; p[2] *= sc; }
     for (const q of m.flames) for (const p of q) { p[0] *= sc; p[1] *= sc; p[2] *= sc; }
-    for (const l of list(ship.lasers)) m.lasers.push([.01 * num(l.y) * sc, .01 * num(l.x) * sc, .01 * num(l.z) * sc]);
+    m.guns = [];
+    // cannons: the top-level `lasers` list (script mods) or, as in the editor's own ships, the `laser` of a body, placed at its first
+    // section, mirrored when the body sits off centre. Model axes are (editor y, editor x, editor z); the nose points to -x.
+    const gun = (x, y, z, l, side) => {
+      const sp = list(l.speed), dm = list(l.damage), ang = Math.PI / 180 * num(l.angle);
+      m.lasers.push([.01 * y * sc, .01 * x * sc, .01 * z * sc]);
+      m.guns.push({ p: [.01 * y * sc, .01 * x * sc, .01 * z * sc], d: [-Math.cos(ang), Math.sin(ang) * side, 0],
+        rate: num(l.rate, 1), speed: [num(sp[0], 100), num(sp[sp.length - 1], 100)], damage: [num(dm[0], 0), num(dm[dm.length - 1], 0)],
+        number: Math.max(1, Math.min(8, num(l.number, 1))), error: num(l.error, 0), type: num(l.type, 1) });
+    };
+    for (const l of list(ship.lasers)) gun(num(l.x), num(l.y), num(l.z), l, 1);
+    for (const key in (ship.bodies || {})) {
+      const b = ship.bodies[key]; if (!b || !b.laser) continue;
+      const off = Object.assign({ x: 0, y: 0, z: 0 }, b.offset), P = b.position || {};
+      const x = num(off.x) + num(list(P.x)[0]), y = num(off.y) + num(list(P.y)[0]), z = num(off.z) + num(list(P.z)[0]);
+      gun(x, y, z, b.laser, 1); if (num(off.x) !== 0) gun(-x, y, z, b.laser, -1);
+    }
     const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
     for (const p of m.vertices) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], p[k]); hi[k] = Math.max(hi[k], p[k]); }
     m.bounds = m.vertices.length ? { lo, hi } : null;

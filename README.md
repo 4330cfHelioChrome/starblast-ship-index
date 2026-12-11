@@ -31,7 +31,8 @@ A static site on GitHub Pages. No server to run.
   in the [Starblast Mods Archive](https://bhpsngum.github.io/starblast/mods/). A ship the source does not contain says so.
 - **3D preview**: the same dialog has a 3D model tab. You can drag to rotate, scroll or pinch to zoom, and jump to
   top, side, front and 3D views. The shape is built the way the ship editor builds it (see below); booster flames show behind every propeller, and
-  panels are textured with new drawings of the editor's texture chart (greys, window panels, light strips, rainbow...). A colour slider
+  panels are textured with new drawings of the editor's texture chart (greys, window panels, light strips, rainbow...). A colour control (eight swatches, a slider whose track
+  shows the colour range, and a degree readout; keyboard friendly, with large touch targets on phones and the last colour remembered)
   changes the ship colour that the colour-based textures and the flames follow.
 - Stats are shown as base → fully upgraded (shield, shield regen, energy, energy regen, turning, acceleration,
   speed; mass is fixed).

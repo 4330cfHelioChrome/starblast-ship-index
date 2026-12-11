@@ -101,3 +101,10 @@ test('body lasers become mirrored guns that fire forward', () => {
   assert.deepEqual(m.guns[0].p.map(x => Math.round(x * 100) / 100), [-.3, .3, 0]);
   assert.equal(Math.round(m.guns[1].p[1] * 100) / 100, -.3);
 });
+
+test('a body angle turns its gun: angle 180 fires backwards, from the rear side of the body', () => {
+  const m = build({ bodies: { g: { offset: { x: 110, y: 0, z: 0 }, position: { x: [0, 0], y: [-25, 25], z: [0, 0] }, width: [0, 5], height: [0, 5],
+    angle: 180, laser: { rate: 3, speed: [200, 200], damage: [20, 20] } } } });
+  assert.equal(m.guns.length, 2);
+  for (const g of m.guns) { assert.ok(g.d[0] > .99); assert.ok(Math.abs(g.d[1]) < 1e-9); assert.ok(g.p[0] > 0); }   // model +x is the rear
+});

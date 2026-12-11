@@ -194,7 +194,7 @@ async function editorCode(name) {
 // Sets that have a script in the Starblast Mods Archive (bhpsngum.github.io/starblast/mods/): the archive entry name for each.
 const archiveOf = setId => ((data && data.sets.find(x => x.id === setId)) || {}).archive;   // each set names its Mods Archive entry
 const ARCHIVE_URL = 'https://bhpsngum.github.io/starblast/mods/modsinfo.json';
-const canCode = s => s.set === 'vanilla' || !!archiveOf(s.set);
+const canCode = s => s.code !== undefined ? s.code : (s.set === 'vanilla' || !!archiveOf(s.set));   // `code` is checked at build time; the old rule is the fallback
 const CUBE_ICON = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M8 1.5 14 4.8v6.4L8 14.5 2 11.2V4.8zM2 4.8l6 3.3 6-3.3M8 8.1v6.4"/></svg>';
 const codeBtn = (s, on) => `<button type="button" class="codebtn${on ? ' on' : ''}" data-code="${esc(s.id)}" data-set="${esc(s.set)}" title="3D model and ship editor code" aria-label="3D model and ship editor code for ${esc(s.name)}"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M8 1.5 14 4.8v6.4L8 14.5 2 11.2V4.8zM2 4.8l6 3.3 6-3.3M8 8.1v6.4"/></svg><span class="lbl">3D</span></button>`;
 const squash = n => String(n).toLowerCase().replace(/[^a-z0-9]/g, '');

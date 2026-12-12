@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><title>Starblast Ship Index</title>
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="icon" href="images/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css"><script src="model.js"></script><script src="parse.js"></script><script src="textures.js"></script><script src="editor.js"></script></head><body>
 <div class="wrap">
@@ -697,7 +697,7 @@ async function openCode(setId, shipId) {
   $('codeNote').textContent = 'Loading from the original source…'; fold($('codeInfoBtn'), $('codeNote'), false);
   $('codeText').value = ''; paintCode(); $('codeStatus').textContent = 'Loading…'; $('codeCopy').disabled = true;
   viewer.show(null); $('modelEmpty').hidden = true; setGuns(null);
-  if (!dlg.open) dlg.showModal();
+  if (!dlg.open) { dlg.showModal(); dlg.setAttribute('tabindex', '-1'); dlg.focus({ preventScroll: true }); }
   pane('model');
   const how = 'Paste the code into the ship editor\'s code pane, or save it as a .txt file and use Load ship.';
   try {

@@ -371,7 +371,7 @@ const viewer = (() => {
       void main() { vUv = aUv; vA = aA; vG = aG; gl_Position = vec4(aClip, aZ, 1.0); }`,
       `precision mediump float; varying vec2 vUv; varying float vA; varying float vG; uniform vec3 uCol;
       void main() {
-        if (vA < 0.0) { float r = length(vUv); if (r > 1.0) discard; float f = 1.0 - r * r; float a = 0.4 * f * -vA; gl_FragColor = vec4(uCol * a, a); return; }
+        if (vA < 0.0) { float r = length(vUv); if (r > 1.0) discard; float a = 0.5 * smoothstep(1.0, 0.4, r) * -vA; gl_FragColor = vec4(uCol * a, a); return; }   // the halo: a fairly even, faint disc of the ship colour with a soft edge, as in the recording
         if (vG < 0.0) {                                                                   // a trailing fragment: a small rounded piece with a bright middle
           float asp = -vG; vec2 f = abs(vUv) - vec2(asp - 0.8, 0.0); float sd = length(max(f, 0.0)) - 0.8;
           float fb = 1.0 - smoothstep(-0.7, 0.45, sd), rm = length(vUv / vec2(asp, 1.0));   // soft edges: pieces are blurred
@@ -384,9 +384,10 @@ const viewer = (() => {
         float ea = min(1.6, bl), ex = max(abs(p.x) - (bl - ea), 0.0) / ea;                      // the ends are stretched curves, but less curved than a true ellipse (a superellipse: flatter sides, tighter corners)
         float er = pow(pow(ex, 2.5) + pow(abs(p.y), 2.5), 1.0 / 2.5), body = 1.0 - smoothstep(0.88, 1.0, er), tube = 1.0 - 0.35 * smoothstep(0.2, 1.0, abs(p.y));
         float rear = smoothstep(bl, -bl, p.x);                                       // 0 at the front, 1 at the rear
-        float e = length(vec2((p.x + 0.35 * bl) / 1.6, p.y / 1.4));
-        float core = 1.0 - smoothstep(0.45, 0.95, e), bloom = pow(1.0 - smoothstep(0.0, 2.2, e), 2.5) * 0.5;
-        vec3 c = (uCol * (0.4 + 0.5 * tube) * (0.85 + 0.25 * rear) * body + vec3(1.0) * core + uCol * bloom * 0.8) * 1.3;   // body dimmer than the white core, so the core reads as a highlight
+        // as in the recording of the real game the head is a pale ship-colour pill with only a small, soft brightening inside, not a big white core
+        float e = length(vec2((p.x + 0.2 * bl) / 1.0, p.y / 0.9));
+        float core = (1.0 - smoothstep(0.3, 0.9, e)) * 0.5, bloom = pow(1.0 - smoothstep(0.0, 1.6, e), 2.0) * 0.2;
+        vec3 c = (mix(uCol, vec3(1.0), 0.25) * (0.75 + 0.35 * tube) * (0.9 + 0.2 * rear) * body + vec3(1.0) * core + uCol * bloom) * 1.2;
         float a = clamp(max(c.r, max(c.g, c.b)), 0.0, 1.0) * vA; gl_FragColor = vec4(c * vA, a); }`);
   }
   let atlasTex = null;
@@ -479,9 +480,9 @@ const viewer = (() => {
         const quad = (off, unit, x0, x1, y0, y1, a, g, ty = 1) => { for (const [x, y] of [[x0, y0], [x1, y0], [x1, y1], [x0, y0], [x1, y1], [x0, y1]])
           V.push(C[0] + (ux * (off + x * unit)) * 2 / w + nx * y * unit * ty * 2 / w, C[1] + (uy * (off + x * unit)) * 2 / h + ny * y * unit * ty * 2 / h, x, y, a, C[2] + dz * (off + x * unit), g); };
         const dz = (A[2] - B[2]) / l;                                                      // depth changes along the shot, so a hull can hide just part of it
-        const R = (l / 2 + hh) * 1.9 / hh;
+        const R = (l / 2 + hh) * 2.4 / hh;
         const solo = seed < 0;
-        if (!solo) quad(0, hh, -R, R, -R, R, -al, 0);                                      // halo (no edge)
+        if (!solo) quad(-.3 * (l / 2 + hh), hh, -R, R, -R, R, -al, 0);   // the halo sits a little behind the head, so it covers the first pieces too                                      // halo (no edge)
         quad(0, hh, -bl - 5, bl + 5, -5, 5, al, bl);                                 // body, core and bloom
         // trailing pieces, as in the recording of the real game: 4-5 small rounded pieces behind the head, each smaller and fainter than the one before.
         // Just after the shot leaves they touch the head (one continuous streak) and within ~0.13 s they come apart; the gaps keep growing slowly after that.

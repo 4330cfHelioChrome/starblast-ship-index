@@ -323,3 +323,14 @@ body.has-fab { padding-bottom: 96px; }
 
 .gunnote { margin: 6px 0 0; font-size: 12px; }
 .vbtns button[aria-pressed=true] { background: var(--text); color: var(--bg); }
+
+/* compare bars: the track has a fixed width, so a bar's length is exactly its share of the largest value */
+.bar2 .track { flex: 1 1 auto; min-width: 0; display: block; position: relative; height: 9px; }
+.bar2 .fill { position: absolute; left: 0; top: 0; max-width: 100%; }
+.bar2 .num { flex: none; min-width: 78px; text-align: right; }
+/* paste code */
+.pastebtn { background: none; border: 1px solid var(--line2); color: var(--dim); font: inherit; font-size: 12px; padding: 3px 10px; cursor: pointer; margin-left: auto; margin-right: 8px; margin-bottom: 6px; }
+.pastebtn:hover { color: var(--text); border-color: var(--dim); }
+.pastebtn + .info { margin-left: 0; }
+#pasteText { margin: 0 16px; width: calc(100% - 32px); height: clamp(180px, 40vh, 320px); resize: vertical; background: var(--bg); color: var(--text); border: 1px solid var(--line2); font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace; padding: 10px; }
+#pasteShip { max-width: 40%; background: var(--panel); color: var(--text); border: 1px solid var(--line2); font: inherit; font-size: 13px; padding: 4px 6px; }

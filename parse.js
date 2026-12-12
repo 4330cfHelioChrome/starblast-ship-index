@@ -171,5 +171,27 @@ function detectCode(text) {
   return { kind: 'unknown', ships: [] };
 }
 
-return { scriptShips, shipFromScript, detectCode, num, range, plain, parseInfobox, toShip, STATS };
+// js2coffee writes every array item on its own line (ten zeros take twelve lines). Put plain arrays (numbers, booleans, short strings) back
+// on one line, or on a few lines of up to `width` characters when they are long. The result is still valid CoffeeScript.
+function compactCoffee(code, width = 100) {
+  const item = "(?:-?\\d+(?:\\.\\d+)?(?:e[+-]?\\d+)?|true|false|null|'[^'\\n]*')";
+  const re = new RegExp('\\[\\n((?:[ \\t]+' + item + '\\n)+)([ \\t]*)\\]', 'g');
+  return String(code).replace(re, (m, body, close, offset, all) => {
+    const items = body.split('\n').map(x => x.trim()).filter(Boolean);
+    const lineStart = all.lastIndexOf('\n', offset) + 1;
+    const head = all.slice(lineStart, offset), base = head.length;
+    const one = '[' + items.join(', ') + ']';
+    if (base + one.length <= width) return one;
+    const pad = ' '.repeat(head.match(/^ */)[0].length + 2), rows = [];
+    let row = '';
+    for (const it of items) {
+      const next = row ? row + ', ' + it : it;
+      if (pad.length + next.length > width && row) { rows.push(row + ','); row = it; } else row = next;
+    }
+    rows.push(row);
+    return '[' + rows.join('\n' + pad) + ']';
+  });
+}
+
+return { scriptShips, shipFromScript, detectCode, compactCoffee, num, range, plain, parseInfobox, toShip, STATS };
 });

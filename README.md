@@ -104,7 +104,12 @@ fixed red 62; the editor shows texture 15 as 13). The textures are drawn in red 
 red for the chosen colour. Texture coordinates follow the editor: round each body section in half turns (repeated on long thin bodies) and
 once down each section. These are new drawings of similar patterns, not the game's image files. Boosters are six flat quads round the length axis behind each `propeller` body, drawn as added light. Cannon positions are white dots. The ship's real materials are not drawn.
 
-Both libraries (json5, js2coffee; MIT) are vendored in `vendor/` and only loaded when a code button is pressed. If a source
+The libraries (json5, js2coffee, CoffeeScript; all MIT) are vendored in `vendor/` and only loaded when a code button or **Paste code** is used. If a source
+
+**Paste code**: the button next to the About (i) opens a box where you paste ship editor code (CoffeeScript or JavaScript that assigns `model`),
+a ship object (JSON) or a modding script. The page works out which it is: JSON and modding scripts are read with the same reader the build uses
+(a script with several ships gives a list to pick from); editor code is compiled with CoffeeScript and run in a Web Worker (no access to the page
+or its storage, stopped after 3 seconds). The ship is then shown in 3D and can fire. Nothing is uploaded or stored.
 changes its format, the dialog says so instead of showing wrong code. Code and 3D are not available for KEST and the other Pastebin mods (Pastebin does not allow reading it from another site; their stats are listed), Battle Royale and SRC (no
 script file linked). Not covered at all: Private Dueling (3 MB, mostly copies of other mods' ships), Flintlock, Tag Mode and Team Fights (only utility ships),
 Team Deathmatch (copies vanilla ships) and Alien Defence (its repository could not be read).

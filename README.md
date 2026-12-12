@@ -27,6 +27,7 @@ A static site on GitHub Pages. No server to run.
 - **Damage and DPS**: columns in the table, the comparison and the hover card. Damage is one volley of all cannons; DPS = damage × shots per second (base → max). They are read from the ships' scripts when the site is built, so ships without a script show –.
 - **Colored code**: the code view is colored like in an editor (read-only; edit it in the Ship Studio).
 - **Prototypes mod ships**: the team ring (the `teamMarker` bodies) is left out of the 3D view, and ships whose cannons exist only in the compiled form of the script still get cannons (and Fire) in the preview.
+- **Texture n.9** (3.9 on the Aries) is shown as the darker variant of texture n. The 3D view also frees its graphics-card buffers when a new ship is shown, so it no longer slows down after many ships.
 - **Ship editor code**: a `</>` button in the table and on the comparison chips opens the ship as Starblast ship
   editor code (CoffeeScript), ready to copy. It is read live from the original source when you press the button, in
   your browser; nothing is stored on this site. Vanilla ships come from the ship editor's own page, the ships of

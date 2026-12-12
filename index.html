@@ -229,6 +229,7 @@ function viewOf(found) {
   const l = ShipParse.viewLasers(found); if (l) v.lasers = l;
   return v;
 }
+const hasGuns = o => !!(o.lasers || Object.values(o.bodies || {}).some(b => b && b.laser) || ShipParse.viewLasers(o));
 async function pmglShip(setId, ship) {       // the ship from pmgl's repository, or null when it is not there (or the repository cannot be read)
   const own = PMGL_FILE[setId]; if (!own) return null;
   for (const file of [own, 'vanilla.js'].filter((f, i, a) => a.indexOf(f) === i)) {
@@ -240,6 +241,7 @@ async function pmglShip(setId, ship) {       // the ship from pmgl's repository,
       }
       const found = pmglCache[file].get(squash(ship.name)) || pmglCache[file].get(squash(ship.id));
       if (!found) continue;
+      if (ship.src && !hasGuns(found)) continue;               // pmgl's copy has no cannons but the mod's own script is known: that one may have them (VirtualBlade)
       await Promise.all([loadScript('vendor/json5.min.js'), loadScript('vendor/js2coffee.js')]);
       const o = { ...found }; delete o.typespec;
       return { ship: o, view: viewOf(found), code: ShipParse.compactCoffee('return ' + js2coffee.build('model=' + JSON5.stringify(o)).code), file, pmgl: true };

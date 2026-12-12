@@ -242,6 +242,12 @@ async function main() {
 // for vanilla ships, in the ship editor page; `false` when the script is there but the ship is not in it. If a script cannot be read the
 // flag stays unset and the page falls back to "the set has a script". Ships found in a script (script-based sets) always have code.
 const squash = n => String(n).toLowerCase().replace(/[^a-z0-9]/g, '');
+// Ship code now comes first from pmgl's Starblast modding repository (github.com/pmgl/starblast-modding, mods/); a set's own file first, then vanilla.js
+// (which also holds Toscain and H-Mercury). Sets or ships it does not cover keep their old source (the ship editor / the Mods Archive script).
+const PMGL_BASE = 'https://raw.githubusercontent.com/pmgl/starblast-modding/master/mods/';
+const PMGL_FILE = { vanilla: 'vanilla.js', mcst: 'mcst.js', nautic: 'nauticseries.js', useries: 'useries.js', alien: 'alienintrusion.js', kest: 'kest.js',
+  ctf: 'capture_the_flag.js', dtm: 'destroy_the_mothership.js', sdc: 'dueling_championship.js', src: 'racing_championship.js', racing: 'racing.js',
+  escalation: 'escalation.js', rumble: 'rumble.js', megarumble: 'mega_rumble.js', strawberry: 'strawberry.js', prototypes: 'prototypes.js' };
 async function markCode(sets) {
   try {
     const scriptSets = new Set(SCRIPT_SETS.map(x => x.id));
@@ -262,6 +268,21 @@ async function markCode(sets) {
       const have = raw && await names(raw);
       if (raw && !have) continue;                              // script not readable now: leave the flag unset
       for (const sh of st.ships) sh.code = !!(have && (have.has(squash(sh.name)) || have.has(squash(sh.id))));
+    }
+    // pmgl's repository: a ship found there has code, whatever the old source said
+    const pcache = new Map();
+    const pnames = async f => {
+      if (!pcache.has(f)) { try { pcache.set(f, new Set(scriptShips(await getText(PMGL_BASE + f)).map(o => squash(o.name)))); } catch (e) { pcache.set(f, null); } }
+      return pcache.get(f);
+    };
+    for (const st of sets) {
+      const own = PMGL_FILE[st.id]; if (!own) continue;
+      const lists = [await pnames(own), own === 'vanilla.js' ? null : await pnames('vanilla.js')].filter(Boolean);
+      if (!lists.length) continue;
+      for (const sh of st.ships) {
+        const inP = lists.some(l => l.has(squash(sh.name)) || l.has(squash(sh.id)));
+        if (inP) sh.code = true; else if (sh.code === undefined) sh.code = false;
+      }
     }
     const n = sets.reduce((a, st) => a + st.ships.filter(x => x.code === false).length, 0);
     console.log(`Code check: ${n} ship(s) without code`);

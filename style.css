@@ -349,5 +349,29 @@ body.has-fab { padding-bottom: 96px; }
   #paneModel { grid-column: 1; grid-row: 3; margin-right: 8px; }
   #paneCode, #paneCode[hidden] { display: flex !important; grid-column: 2; grid-row: 3; margin-left: 8px; }
   #paneCode #codeText { height: 100%; min-height: clamp(320px, 62vh, 620px); }
-  #codeCopy[hidden] { display: inline-flex !important; }
 }
+
+/* the code pane's own bar: Find / Replace on the left, Update 3D and Copy code on the right, above the code */
+.codebar { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; flex-wrap: wrap; }
+.codebar .grow { flex: 1 1 auto; }
+.dbtn.ghost { background: none; color: var(--text); border: 1px solid var(--line2); padding: 6px 14px; }
+.dbtn.ghost:hover { border-color: var(--dim); }
+.dbtn.ghost[aria-pressed=true] { border-color: var(--accent); color: var(--accent); }
+.findbar { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; padding: 8px; background: var(--bg); border: 1px solid var(--line2); flex-wrap: wrap; }
+.findbar[hidden] { display: none; }
+.findbar input[type=text] { flex: 1 1 90px; min-width: 0; background: var(--panel); color: var(--text); border: 1px solid var(--line2); font: inherit; font-size: 13px; padding: 5px 8px; }
+.findbar input[type=text]:focus { outline: none; border-color: var(--accent); }
+.findbar button { background: none; border: 1px solid var(--line2); color: var(--text); font: inherit; font-size: 12px; padding: 4px 10px; cursor: pointer; }
+.findbar button:hover { border-color: var(--dim); }
+.findbar .chk { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--dim); cursor: pointer; }
+#findCount { font-size: 12px; min-width: 64px; }
+@media (max-width: 640px) { .findbar button, .codebar .dbtn { min-height: 38px; } }
+
+/* the code with a copy behind it, so find results can be painted */
+.codewrap { position: relative; width: 100%; background: var(--bg); }
+#codeMirror { position: absolute; left: 0; top: 0; width: 100%; height: 100%; box-sizing: border-box; margin: 0; padding: 10px; border: 1px solid transparent; overflow: hidden; pointer-events: none;
+  font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre; color: transparent; }
+#codeMirror mark { background: rgba(255, 213, 79, .28); color: transparent; padding: 0; }
+#codeMirror mark.cur { background: rgba(255, 213, 79, .75); }
+.codewrap #codeText { position: relative; display: block; background: transparent; box-sizing: border-box; }
+@media (min-width: 1100px) { #paneCode .codewrap { flex: 1 1 auto; min-height: clamp(320px, 62vh, 620px); } #paneCode .codewrap #codeText { height: 100%; position: absolute; inset: 0; } }

@@ -28,6 +28,7 @@ A static site on GitHub Pages. No server to run.
 - **Colored code**: the code view is colored like in an editor (read-only; edit it in the Ship Studio).
 - **Prototypes mod ships**: the team ring (the `teamMarker` bodies) is left out of the 3D view, and ships whose cannons exist only in the compiled form of the script still get cannons (and Fire) in the preview.
 - **Decimal textures** (3.9, 10.24 ...): the game reads the texture sheet at `number * 1/8` across, so the decimal part slides the sampling window sideways over the sheet (3.9 shows almost texture 4); the 3D view does the same. The view also frees its graphics-card buffers when a new ship is shown.
+- **Devices**: the page adapts to phones, tablets, laptops and big screens: safe areas for notched phones, bigger tap targets on touch screens, a compact layout in landscape, and a centered, limited width on very large screens.
 - **Ship editor code**: a `</>` button in the table and on the comparison chips opens the ship as Starblast ship
   editor code (CoffeeScript), ready to copy. It is read live from the original source when you press the button, in
   your browser; nothing is stored on this site. Vanilla ships come from the ship editor's own page, the ships of

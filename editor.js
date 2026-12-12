@@ -144,5 +144,33 @@ function suggest(text, pos, force) {
   return { from: pos - word.length, to: pos, items };
 }
 
-return { pairEdit, backspacePair, INDENT, highlight, tabEdit, enterEdit, pathAt, suggest, contextKeys };
+// ---------- where a part is in the code ----------
+// The lines of the part "bodies.main" (its key line and everything indented under it), as { from, to } line numbers (0-based), or null.
+function blockRange(text, id) {
+  const dot = id.indexOf('.'), group = id.slice(0, dot), key = id.slice(dot + 1), lines = text.split('\n');
+  const indentOf = l => /^ */.exec(l)[0].length, blank = l => !l.trim();
+  const keyRe = k => new RegExp('^\\s*(["\']?)' + k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\1\\s*:');
+  const gRe = keyRe(group);
+  const esc = k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), chainRe = new RegExp('^\\s*(["\']?)' + esc(group) + '\\1\\s*:\\s+(["\']?)' + esc(key) + '\\2\\s*:\\s*$');   // "wings: main:" on one line (a lone child is written that way)
+  for (let g = 0; g < lines.length; g++) {
+    if (!chainRe.test(lines[g])) continue;
+    const gi = indentOf(lines[g]); let end = g;
+    for (let j = g + 1; j < lines.length; j++) { if (blank(lines[j])) continue; if (indentOf(lines[j]) <= gi) break; end = j; }
+    return { from: g, to: end };
+  }
+  for (let g = 0; g < lines.length; g++) {
+    if (!gRe.test(lines[g])) continue;
+    const gi = indentOf(lines[g]); let ci = -1, start = -1, end = -1;
+    for (let i = g + 1; i < lines.length; i++) {
+      if (blank(lines[i])) continue;
+      const ind = indentOf(lines[i]); if (ind <= gi) break;
+      if (ci < 0) ci = ind;
+      if (ind === ci && keyRe(key).test(lines[i])) { start = i; end = i; for (let j = i + 1; j < lines.length; j++) { if (blank(lines[j])) continue; if (indentOf(lines[j]) <= ci) break; end = j; } break; }
+    }
+    if (start >= 0) return { from: start, to: end };
+  }
+  return null;
+}
+
+return { blockRange, pairEdit, backspacePair, INDENT, highlight, tabEdit, enterEdit, pathAt, suggest, contextKeys };
 });

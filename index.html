@@ -748,12 +748,12 @@ async function openCode(setId, shipId) {
         src = `Read live from the <a href="${esc(r.raw)}" target="_blank" rel="noopener">${esc(r.mod.name)} script</a> in the <a href="https://bhpsngum.github.io/starblast/mods/" target="_blank" rel="noopener">Starblast Mods Archive</a>${by ? ' (by ' + esc(by) + ')' : ''}. The ship belongs to its author.`; }
     }
     if (!r) { $('codeNote').textContent = ''; $('codeStatus').textContent = 'This ship was not found in ' + (setId === 'vanilla' ? 'the editor\'s ship list.' : 'the mod\'s script.'); return; }
-    $('codeNote').innerHTML = src + ' ' + how;
+    $('codeNote').innerHTML = src + ' ' + how + ' You can edit the code: the 3D model follows your changes (they only affect this preview).';
     $('codeText').value = r.code; $('codeCopy').disabled = false;
     const m = ShipModel.build(r.ship);
     $('codeStatus').textContent = m.vertices.length ? `${m.vertices.length} vertices · ${m.faces.length} faces · ${r.code.split('\n').length} lines of code` : r.code.split('\n').length + ' lines of code';
     viewer.show(m); $('modelEmpty').hidden = m.faces.length > 0;
-    setGuns(m);
+    setGuns(m); editable(true);          // any ship's code can be edited here: the 3D model follows, the source is never changed
   } catch (e) { $('codeNote').textContent = ''; $('codeStatus').textContent = 'Could not load: ' + e.message; }
 }
 $('codeCopy').onclick = async () => {

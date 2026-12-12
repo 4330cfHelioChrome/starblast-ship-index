@@ -65,6 +65,27 @@ function enterEdit(text, s, e) {
   return { start: s, end: e, insert: ind, selStart: s + ind.length, selEnd: s + ind.length };
 }
 
+// ---------- brackets and quotes close themselves ----------
+const CLOSE = { '(': ')', '[': ']', '{': '}', '"': '"', "'": "'" };
+const wordChar = c => /[\w$]/.test(c || '');
+// Typing an opening bracket or quote: wrap the selection, or add the closing one after it. Typing a closing one that is already next: step over it.
+// Returns an edit {start, end, insert, selStart, selEnd} or null to let the key through.
+function pairEdit(text, s, e, ch) {
+  const close = CLOSE[ch], next = text[e], prev = text[s - 1];
+  if (s === e && next === ch && (ch === ')' || ch === ']' || ch === '}' || ch === '"' || ch === "'")) return { start: s, end: s, insert: '', selStart: s + 1, selEnd: s + 1, skip: true };
+  if (!close) return null;
+  if (s !== e) { const sel = text.slice(s, e); return { start: s, end: e, insert: ch + sel + close, selStart: s + 1, selEnd: s + 1 + sel.length }; }
+  if ((ch === '"' || ch === "'") && (wordChar(prev) || wordChar(next))) return null;       // an apostrophe in a word, not a string
+  if (wordChar(next) && !(ch === '"' || ch === "'")) return null;                          // in front of a word: do not wrap
+  return { start: s, end: s, insert: ch + close, selStart: s + 1, selEnd: s + 1 };
+}
+// Backspace between an empty pair "()" removes both
+function backspacePair(text, s, e) {
+  if (s !== e || s < 1) return null;
+  const a = text[s - 1], b = text[s];
+  return CLOSE[a] && CLOSE[a] === b ? { start: s - 1, end: s + 1, insert: '', selStart: s - 1, selEnd: s - 1 } : null;
+}
+
 // ---------- suggestions ----------
 const XYZ = ['x', 'y', 'z'];
 const SCHEMA = {
@@ -123,5 +144,5 @@ function suggest(text, pos, force) {
   return { from: pos - word.length, to: pos, items };
 }
 
-return { INDENT, highlight, tabEdit, enterEdit, pathAt, suggest, contextKeys };
+return { pairEdit, backspacePair, INDENT, highlight, tabEdit, enterEdit, pathAt, suggest, contextKeys };
 });

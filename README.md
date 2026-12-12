@@ -18,8 +18,8 @@ A static site on GitHub Pages. No server to run.
   **Escalation** (old mod); and mods whose ships come straight from their scripts in the Mods Archive: **Starblast O.P**,
   **New-Age**, **Strawberry**, **Barracuda Series**, **Piranha Mod**, **Rumble**, **Mega Rumble**, and three mods kept in repositories (the archive only links the
   repository, so the script files are named in `build.js`): **Alpha Orionis War** (five seasons), **Starblast Prototypes** (28 files), **Arena Mod**, **Starfleet** and **Anarchy**. Five Pastebin mods are listed with stats only (**H-Series**, **X-Series**, **Cursed Series**, **City Mod**,
-  **Pirate Mod**): the build reads their scripts, but a visitor's browser cannot, so they have no code or 3D view; neither do
-  KEST, Battle Royale and SRC. A note under the set buttons says why. Without a tree the
+  **Pirate Mod**): the build reads their scripts, but a visitor's browser cannot, so they have no code or 3D view; neither does
+  Battle Royale (KEST and SRC now have code from pmgl's repository). A note under the set buttons says why. Without a tree the
   sets sit in the "More mods" list. Search by name or designer. On phones all sets are one drop-down list.
 - Ship pictures: thumbnails in the table and in the comparison, and a preview card (picture, tier, designer and all
   stats) when you hover a ship in the tree. The images are loaded from the wiki's image server (Fandom CDN) by the
@@ -114,7 +114,7 @@ The libraries (json5, js2coffee, CoffeeScript; all MIT) are vendored in `vendor/
 a ship object (JSON) or a modding script. The page works out which it is: JSON and modding scripts are read with the same reader the build uses
 (a script with several ships gives a list to pick from); editor code is compiled with CoffeeScript and run in a Web Worker (no access to the page
 or its storage, stopped after 3 seconds). The ship is then shown in 3D and can fire. Nothing is uploaded or stored.
-changes its format, the dialog says so instead of showing wrong code. Code and 3D are not available for KEST and the other Pastebin mods (Pastebin does not allow reading it from another site; their stats are listed), Battle Royale and SRC (no
+changes its format, the dialog says so instead of showing wrong code. Code and 3D are not available for the Pastebin mods (Pastebin does not allow reading it from another site; their stats are listed), Battle Royale (no
 script file linked). Not covered at all: Private Dueling (3 MB, mostly copies of other mods' ships), Flintlock, Tag Mode and Team Fights (only utility ships),
 Team Deathmatch (copies vanilla ships) and Alien Defence (its repository could not be read).
 In the code view, **Ctrl+F** opens find and replace (Enter / Shift+Enter for the next / previous match, Replace, Replace all, Esc to close); the matches are highlighted and the 3D model follows every replacement. The **Find / Replace**, **Update 3D** and **Copy code** buttons sit in a bar above the code.

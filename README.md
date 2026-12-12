@@ -24,6 +24,7 @@ A static site on GitHub Pages. No server to run.
 - Ship pictures: thumbnails in the table and in the comparison, and a preview card (picture, tier, designer and all
   stats) when you hover a ship in the tree. The images are loaded from the wiki's image server (Fandom CDN) by the
   visitor's browser, not copied into this repository; a ship without a picture simply shows none.
+- **Damage and DPS**: columns in the table, the comparison and the hover card. Damage is one volley of all cannons; DPS = damage × shots per second (base → max). They are read from the ships' scripts when the site is built, so ships without a script show –.
 - **Colored code**: the code view is colored like in an editor (read-only; edit it in the Ship Studio).
 - **Ship editor code**: a `</>` button in the table and on the comparison chips opens the ship as Starblast ship
   editor code (CoffeeScript), ready to copy. It is read live from the original source when you press the button, in

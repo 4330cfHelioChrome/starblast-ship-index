@@ -56,7 +56,7 @@
       <span class="vbtns"><button type="button" data-view="top">Top</button><button type="button" data-view="side">Side</button><button type="button" data-view="front">Front</button><button type="button" data-view="iso">3D</button><button type="button" id="fireBtn" aria-pressed="false" hidden>Fire</button></span></div>
     <p class="dim gunnote" id="gunInfo" hidden></p>
     <div class="huebox" role="group" aria-labelledby="hueLbl">
-      <span class="huelbl" id="hueLbl">Ship colour</span>
+      <span class="huelbl" id="hueLbl">Ship color</span>
       <span class="swatches" id="swatches"><button type="button" data-h="0" aria-label="Red" title="Red" style="--sw:hsl(0 100% 65%)"></button><button type="button" data-h="28" aria-label="Orange" title="Orange" style="--sw:hsl(28 100% 65%)"></button><button type="button" data-h="55" aria-label="Yellow" title="Yellow" style="--sw:hsl(55 100% 65%)"></button><button type="button" data-h="130" aria-label="Green" title="Green" style="--sw:hsl(130 100% 65%)"></button><button type="button" data-h="190" aria-label="Cyan" title="Cyan" style="--sw:hsl(190 100% 65%)"></button><button type="button" data-h="225" aria-label="Blue" title="Blue" style="--sw:hsl(225 100% 65%)"></button><button type="button" data-h="275" aria-label="Purple" title="Purple" style="--sw:hsl(275 100% 65%)"></button><button type="button" data-h="325" aria-label="Pink" title="Pink" style="--sw:hsl(325 100% 65%)"></button></span>
       <input type="range" id="hue" min="0" max="359" step="1" value="190" aria-labelledby="hueLbl" aria-valuetext="190 degrees">
       <output id="hueOut" for="hue">190°</output>
@@ -64,7 +64,7 @@
     <p class="dim vnote">Approximate preview: the shape follows the ship editor; the textures are new drawings in the same style, not the game's own.</p>
   </div>
   <div id="paneCode" class="dpane" role="tabpanel" hidden><textarea id="codeText" readonly spellcheck="false" wrap="off"></textarea></div>
-  <div class="dfoot"><span id="codeStatus" class="dim"></span><button type="button" id="codeCopy" class="dbtn">Copy code</button></div>
+  <div class="dfoot"><span id="codeStatus" class="dim"></span><button type="button" id="codeApply" class="dbtn" hidden title="Rebuild the 3D model from the code above">Update 3D</button><button type="button" id="codeCopy" class="dbtn">Copy code</button></div>
 </dialog>
 <div id="tip" class="tip" hidden role="tooltip"></div>
 <div id="selbar" class="selbar" hidden role="region" aria-label="Selected ships"></div>
@@ -247,8 +247,8 @@ function runEditorCode(js) {                 // the pasted editor code is run in
     w.postMessage(js);
   });
 }
-async function readPasted() {
-  const text = $('pasteText').value, d = ShipParse.detectCode(text);
+async function readPasted(text) {
+  const d = ShipParse.detectCode(text);
   if (d.kind === 'empty') throw new Error('Paste some code first.');
   if (d.kind === 'json' || d.kind === 'mod') return { kind: d.kind, ships: d.ships, text };
   if (d.kind === 'editor') {
@@ -269,13 +269,30 @@ async function showPasted(entry, kind, text) {
   const ship = { ...entry.ship }; delete ship.typespec;
   const code = kind === 'editor' ? text : 'return ' + js2coffee.build('model=' + JSON5.stringify(ship)).code;
   $('codeTitle').textContent = entry.name;
-  $('codeNote').innerHTML = `Pasted by you and read in your browser only; it was recognised as <b>${KIND_LABEL[kind]}</b>.`; fold($('codeInfoBtn'), $('codeNote'), false);
+  $('codeNote').innerHTML = `Pasted by you and read in your browser only; it was recognized as <b>${KIND_LABEL[kind]}</b>.`; fold($('codeInfoBtn'), $('codeNote'), false);
   $('codeText').value = code; $('codeCopy').disabled = false;
+  editable(true);
   const m = ShipModel.build(ship);
   $('codeStatus').textContent = m.vertices.length ? `${m.vertices.length} vertices · ${m.faces.length} faces · ${code.split('\n').length} lines of code` : code.split('\n').length + ' lines of code';
   viewer.show(m); $('modelEmpty').hidden = m.faces.length > 0; setGuns(m);
   $('pasteDlg').close(); if (!dlg.open) dlg.showModal(); pane('model');
 }
+// a pasted ship's code can be edited in the Code tab: the 3D model follows (after a short pause, or at once with the button)
+const editable = on => { $('codeText').readOnly = !on; $('codeApply').hidden = !on; $('codeText').classList.toggle('editing', on); };
+let applyTimer = 0, applySeq = 0;
+async function applyEdit() {
+  clearTimeout(applyTimer); const seq = ++applySeq, st = $('codeStatus'), text = $('codeText').value;
+  try {
+    st.textContent = 'Reading…';
+    const r = await readPasted(text); if (seq !== applySeq) return;
+    const entry = r.ships[0], ship = { ...entry.ship }; delete ship.typespec;
+    const m = ShipModel.build(ship);
+    $('codeTitle').textContent = entry.name; viewer.show(m); $('modelEmpty').hidden = m.faces.length > 0; setGuns(m);
+    st.textContent = m.vertices.length ? `Updated: ${m.vertices.length} vertices · ${m.faces.length} faces · ${text.split('\n').length} lines of code` : text.split('\n').length + ' lines of code';
+  } catch (e) { if (seq === applySeq) st.textContent = 'Not applied: ' + e.message; }
+}
+$('codeText').addEventListener('input', () => { if ($('codeText').readOnly) return; clearTimeout(applyTimer); $('codeStatus').textContent = 'Editing…'; applyTimer = setTimeout(applyEdit, 900); });
+$('codeApply').onclick = applyEdit;
 $('pasteBtn').onclick = () => { $('pasteStatus').textContent = ''; $('pasteShip').hidden = true; $('pasteGo').textContent = 'Show ship'; pasted = []; $('pasteDlg').showModal(); $('pasteText').focus(); };
 $('pasteClose').onclick = () => $('pasteDlg').close();
 $('pasteText').oninput = () => { pasted = []; $('pasteShip').hidden = true; $('pasteGo').textContent = 'Show ship'; $('pasteStatus').textContent = ''; };
@@ -284,8 +301,8 @@ $('pasteGo').onclick = async () => {
   try {
     if (!pasted.length) {
       go.disabled = true; st.textContent = 'Reading…';
-      const r = await readPasted(); pasted = r.ships; pasteKind = r.kind; pasted.text = r.text;
-      st.textContent = `Recognised as ${KIND_LABEL[r.kind]}${pasted.length > 1 ? `: ${pasted.length} ships` : ''}.`;
+      const r = await readPasted($('pasteText').value); pasted = r.ships; pasteKind = r.kind; pasted.text = r.text;
+      st.textContent = `Recognized as ${KIND_LABEL[r.kind]}${pasted.length > 1 ? `: ${pasted.length} ships` : ''}.`;
       if (pasted.length > 1) {                                  // a modding script holds several ships: pick one
         $('pasteShip').innerHTML = pasted.map((x, i) => `<option value="${i}">${esc(x.name)}</option>`).join(''); $('pasteShip').hidden = false; go.textContent = 'Show selected ship'; return;
       }
@@ -311,12 +328,12 @@ const viewer = (() => {
   const gl = cv.getContext('webgl', { antialias: true, alpha: true, premultipliedAlpha: false });
   const ctx = gl ? null : cv.getContext('2d');
   let reach = 0, model = null, yaw = 0, pitch = 0.9, zoom = 1, drag = null, radius = 1, mid = [0, 0, 0], buf = null;
-  let hue = 190;                                           // the "ship colour": what the colour-based textures follow
-  let ACCENT = [88, 178, 196];                             // the same colour as plain RGB, for the 2D fallback
+  let hue = 190;                                           // the "ship color": what the color-based textures follow
+  let ACCENT = [88, 178, 196];                             // the same color as plain RGB, for the 2D fallback
   const mix = (a, b, t) => a.map((x, i) => Math.round(x * (1 - t) + b[i] * t));
   const hsv = (h, sat, v) => { const f = n => { const k = (n + h * 6) % 6; return v - v * sat * Math.max(0, Math.min(k, 4 - k, 1)); }; return [f(5), f(3), f(1)].map(x => Math.round(x * 255)); };
-  // Colours of the editor's texture numbers (from the texture chart): 0-5 greys, 6-15 misc, 10/11/16/17/18/63 follow the ship colour,
-  // 42-50 are white with ship-colour lights, 39 a rainbow, 62 always red. The editor shows texture 15 as 13 (15.1 shows the real 15).
+  // Colors of the editor's texture numbers (from the texture chart): 0-5 grays, 6-15 misc, 10/11/16/17/18/63 follow the ship color,
+  // 42-50 are white with ship-color lights, 39 a rainbow, 62 always red. The editor shows texture 15 as 13 (15.1 shows the real 15).
   const MISC = { 6: [200, 173, 132], 7: [53, 70, 90], 8: [118, 118, 122], 9: [40, 58, 76], 12: [136, 136, 140], 13: [70, 70, 74], 14: [38, 75, 134], 15: [40, 40, 46], 62: [168, 32, 32] };
   const GREY = [200, 166, 133, 96, 44, 6];
   function base(raw, rainbow = 0) {
@@ -328,7 +345,7 @@ const viewer = (() => {
     if (t === 17) return mix(ACCENT, [255, 255, 255], .5);
     if (t === 10 || t === 11 || t === 16 || t === 18) return mix([150, 150, 154], ACCENT, .3);
     if (t >= 42 && t <= 50) return mix([232, 232, 232], ACCENT, .12);
-    return (l => [l, l + 4, l + 10])(104 + ((t * 37) % 7) * 9);   // numbers the chart does not show: a plain grey
+    return (l => [l, l + 4, l + 10])(104 + ((t * 37) % 7) * 9);   // numbers the chart does not show: a plain gray
   }
   const LIGHT = [-.35, .55, .75], LL = Math.hypot(...LIGHT);
 
@@ -350,8 +367,8 @@ const viewer = (() => {
      so the picture at time t follows from t alone (speed and sideways error are hashed from k). */
   let firing = false;
   const hash = n => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }, hashf = hash;
-  // Look taken from the wiki's ship pictures: a shot is a small bright pill (white core, ship-colour edge, about a seventh of the ship long)
-  // inside a round, faint halo of the ship colour (laser type 2, as on the Pulse-Fighter, is still one shot). It flies at a constant speed (the recording of the real game shows no
+  // Look taken from the wiki's ship pictures: a shot is a small bright pill (white core, ship-color edge, about a seventh of the ship long)
+  // inside a round, faint halo of the ship color (laser type 2, as on the Pulse-Fighter, is still one shot). It flies at a constant speed (the recording of the real game shows no
   // slowing down): distance = speed * age. Speed is in ship lengths per second.
   const SLREF = 2;   // sizes and speeds are in units of a 2-unit ship (Fly), the same for every ship, so a bigger ship has relatively smaller shots
   const LIFE = 1.8, LEN = .3, WID = .022, SPEEDK = 3;
@@ -368,7 +385,7 @@ const viewer = (() => {
          zf = agg && g.number >= 8 ? zf0 * 1.5 : zf0;
       const lagMax = agg ? Math.min(.85, .05 + (g.recoil || 0) / 60) : 0;   // how far the last bullet falls behind the first, as a share of the distance flown: set by the recoil (10 -> 22%, 20 -> 38%, 50 -> 85%)
       for (let k = Math.floor(tt / T); k * T > tt - LIFE && out.length < 2400; k--) {
-        const fan = g.number > 1 && g.spread > 2;                    // several shots only fan out when the gun has a spread; otherwise they fly on top of each other (Howler's centre gun: one shot)
+        const fan = g.number > 1 && g.spread > 2;                    // several shots only fan out when the gun has a spread; otherwise they fly on top of each other (Howler's center gun: one shot)
         const units = fan ? Math.min(g.number, 36) : agg ? Math.min(g.number, 48) : 1;
         for (let j = 0; j < units; j++) {
           const id = k * 31 + gi * 7 + j, sp = g.speed[0] + (g.speed[1] - g.speed[0]) * hash(k * 31 + j), v = Math.pow(sp / 150, .6) * SPEEDK * sl * Math.max(1, reach * 2.2 / 3.4);   // very fast shots (400, 700) are eased so they stay in view for a while
@@ -425,7 +442,7 @@ const viewer = (() => {
         vec2 local = vec2(fract(vUv.x), clamp(vUv.y, 0.0, 1.0));
         local = clamp(local, vec2(0.004, 0.008), vec2(0.996, 0.992));
         vec3 col = texture2D(uTex, (vTile.xy + local) / 8.0).rgb;
-        if (vTile.z > 0.5) { float base = min(col.g, col.b); col = vec3(base) + uShip * max(col.r - base, 0.0); }   // red parts take the ship colour
+        if (vTile.z > 0.5) { float base = min(col.g, col.b); col = vec3(base) + uShip * max(col.r - base, 0.0); }   // red parts take the ship color
         float lit = abs(dot(normalize(vNor), uLight));
         gl_FragColor = vec4(col * (0.35 + 0.65 * lit), 1.0); }`);
     fprog = compile(`attribute vec3 aPos; attribute vec2 aUv; uniform mat3 uRot; uniform vec2 uScale; uniform float uDepth; varying vec2 vUv;
@@ -436,13 +453,13 @@ const viewer = (() => {
         float a = core * (1.0 - across * across) * 0.85 * uFlick.y * step(vUv.y, uFlick.x);
         gl_FragColor = vec4(uFlame * a, a); }`);
     // A shot, drawn in units of its own half-height (vUv: x along the flight, y across; vG: half-length of the body). As in the wiki's
-    // pictures it is a flat rounded body of dim ship colour, a bright white core with a soft bloom near its rear, and a small dot that
+    // pictures it is a flat rounded body of dim ship color, a bright white core with a soft bloom near its rear, and a small dot that
     // follows behind. The round halo is a separate quad (alpha sent negative) with no edge.
     bprog = compile(`attribute vec2 aClip; attribute vec2 aUv; attribute float aA; attribute float aZ; attribute float aG; attribute float aS; varying vec2 vUv; varying float vA; varying float vG; varying float vS;
       void main() { vUv = aUv; vA = aA; vG = aG; vS = aS; gl_Position = vec4(aClip, aZ, 1.0); }`,
       `precision mediump float; varying vec2 vUv; varying float vA; varying float vG; varying float vS; uniform vec3 uCol;
       void main() {
-        if (vA < 0.0) { float r = length(vUv); if (r > 1.0) discard; float a = 0.5 * smoothstep(1.0, 0.4, r) * -vA; gl_FragColor = vec4(uCol * a, a); return; }   // the halo: a fairly even, faint disc of the ship colour with a soft edge, as in the recording
+        if (vA < 0.0) { float r = length(vUv); if (r > 1.0) discard; float a = 0.5 * smoothstep(1.0, 0.4, r) * -vA; gl_FragColor = vec4(uCol * a, a); return; }   // the halo: a fairly even, faint disc of the ship color with a soft edge, as in the recording
         if (vG < 0.0) {                                                                   // a trailing fragment: a small rounded piece with a bright middle
           float asp = -vG; vec2 f = abs(vUv) - vec2(asp - 0.8, 0.0); float sd = length(max(f, 0.0)) - 0.8;
           float fb = 1.0 - smoothstep(-0.7, 0.45, sd), rm = length(vUv / vec2(asp, 1.0));   // soft edges: pieces are blurred
@@ -455,7 +472,7 @@ const viewer = (() => {
         float ea = min(1.6, bl), ex = max(abs(p.x) - (bl - ea), 0.0) / ea;                      // the ends are stretched curves, but less curved than a true ellipse (a superellipse: flatter sides, tighter corners)
         float er = pow(pow(ex, 2.5) + pow(abs(p.y), 2.5), 1.0 / 2.5), body = 1.0 - smoothstep(0.88, 1.0, er), tube = 1.0 - 0.35 * smoothstep(0.2, 1.0, abs(p.y));
         float rear = smoothstep(bl, -bl, p.x);                                       // 0 at the front, 1 at the rear
-        // as in the recording of the real game the head is a pale ship-colour pill with only a small, soft brightening inside, not a big white core
+        // as in the recording of the real game the head is a pale ship-color pill with only a small, soft brightening inside, not a big white core
         float e = length(vec2((p.x + 0.2 * bl) / 1.5, p.y / 1.3));
         float core = (1.0 - smoothstep(0.3, 0.9, e)) * 0.5, bloom = pow(1.0 - smoothstep(0.0, 3.6, e), 2.2) * 0.75;   // the highlight glows: a wide soft bloom round the bright spot
         // the bigger the shot, the more of its rear is white-hot (recording of the real game, big twin shots: pale front, white rear 40%, soft change between)
@@ -540,7 +557,7 @@ const viewer = (() => {
     const sh = firing ? shots(now / 1000) : [];
     if (sh.length) {                                         // shots: bars built on the CPU in clip space, added light
       if (!shotBuf) shotBuf = gl.createBuffer();
-      const M = rot(), px = p => [(M[0] * p[0] + M[3] * p[1] + M[6] * p[2]) * uScale[0], (M[1] * p[0] + M[4] * p[1] + M[7] * p[2]) * uScale[1], Math.max(-.999, Math.min(.999, -(M[2] * p[0] + M[5] * p[1] + M[8] * p[2]) * 0.5 / radius - .3))];   // well towards the viewer, so the hull does not slice a shot as it leaves the gun (only a really tall part covers it)     // clamped: a far shot is never cut by the depth limits
+      const M = rot(), px = p => [(M[0] * p[0] + M[3] * p[1] + M[6] * p[2]) * uScale[0], (M[1] * p[0] + M[4] * p[1] + M[7] * p[2]) * uScale[1], Math.max(-.999, Math.min(.999, -(M[2] * p[0] + M[5] * p[1] + M[8] * p[2]) * 0.5 / radius - .3))];   // well toward the viewer, so the hull does not slice a shot as it leaves the gun (only a really tall part covers it)     // clamped: a far shot is never cut by the depth limits
       const V = [], sl = SLREF;
       const pxu = Math.min(w, h) * 0.5 / radius * zoom;                                  // pixels per model unit
       const fh = Math.max(.5 * d, .8 * WID * sl * pxu * 1.6);                                 // (no big floor: shots grow and shrink with the zoom)                           // half-height of a trailing fragment: the same for every shot, big or small
@@ -677,7 +694,7 @@ const viewer = (() => {
     redraw();
   }
   window.addEventListener('resize', () => { if (dlg.open) redraw(); });
-  // the colour control: slider, quick swatches and a readout, kept in step; the last colour is remembered
+  // the color control: slider, quick swatches and a readout, kept in step; the last color is remembered
   const setHue = (h, save = true) => {
     hue = ((Math.round(h) % 360) + 360) % 360; ACCENT = hsv(hue / 360, .7, 1);
     const r = $('hue'); r.value = hue; r.setAttribute('aria-valuetext', hue + ' degrees');
@@ -715,7 +732,7 @@ async function openCode(setId, shipId) {
   const s = data.sets.flatMap(x => x.ships).find(x => x.set === setId && x.id === shipId); if (!s) return;
   $('codeTitle').textContent = s.name;
   $('codeNote').textContent = 'Loading from the original source…'; fold($('codeInfoBtn'), $('codeNote'), false);
-  $('codeText').value = ''; $('codeStatus').textContent = 'Loading…'; $('codeCopy').disabled = true;
+  $('codeText').value = ''; $('codeStatus').textContent = 'Loading…'; $('codeCopy').disabled = true; editable(false);
   viewer.show(null); $('modelEmpty').hidden = true; setGuns(null);
   if (!dlg.open) dlg.showModal();
   pane('model');

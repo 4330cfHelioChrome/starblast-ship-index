@@ -290,7 +290,8 @@ const viewer = (() => {
   // 42-50 are white with ship-color lights, 39 a rainbow, 62 always red. The editor shows texture 15 as 13 (15.1 shows the real 15).
   const MISC = { 6: [200, 173, 132], 7: [53, 70, 90], 8: [118, 118, 122], 9: [40, 58, 76], 12: [136, 136, 140], 13: [70, 70, 74], 14: [38, 75, 134], 15: [40, 40, 46], 62: [168, 32, 32] };
   const GREY = [200, 166, 133, 96, 44, 6];
-  function base(raw, rainbow = 0) {
+  function base(raw, rainbow = 0) { const c = base0(raw, rainbow); return ShipTextures.isDark(raw) ? c.map(x => Math.round(x * ShipTextures.DARK)) : c; }
+  function base0(raw, rainbow = 0) {
     const t = raw === 15 ? 13 : Math.floor(raw);
     if (t === 63 || t === 31) return ACCENT;
     if (t >= 0 && t <= 5) return [GREY[t], GREY[t], GREY[t]];
@@ -306,7 +307,7 @@ const viewer = (() => {
   // scene axes: x = sideways, y = forward (the nose points up on screen from above), z = up
   const scene = v => [v[1] - mid[0], -v[0] - mid[1], v[2] - mid[2]];
   function load(m) {
-    model = m; buf = null;
+    model = m; freeBuf();
     if (!m || !m.bounds) return;
     const { lo, hi } = m.bounds;
     mid = [(lo[1] + hi[1]) / 2, -(lo[0] + hi[0]) / 2, (lo[2] + hi[2]) / 2];
@@ -396,7 +397,8 @@ const viewer = (() => {
         vec2 local = vec2(fract(vUv.x), clamp(vUv.y, 0.0, 1.0));
         local = clamp(local, vec2(0.004, 0.008), vec2(0.996, 0.992));
         vec3 col = texture2D(uTex, (vTile.xy + local) / 8.0).rgb;
-        if (vTile.z > 0.5) { float base = min(col.g, col.b); col = vec3(base) + uShip * max(col.r - base, 0.0); }   // red parts take the ship color
+        if (mod(vTile.z, 2.0) > 0.5) { float base = min(col.g, col.b); col = vec3(base) + uShip * max(col.r - base, 0.0); }
+        if (vTile.z > 1.5) col *= 0.28;                                                    // n.9: the darker variant   // red parts take the ship color
         float lit = abs(dot(normalize(vNor), uLight));
         gl_FragColor = vec4(col * (0.35 + 0.65 * lit), 1.0); }`);
     fprog = compile(`attribute vec3 aPos; attribute vec2 aUv; uniform mat3 uRot; uniform vec2 uScale; uniform float uDepth; varying vec2 vUv;
@@ -435,6 +437,11 @@ const viewer = (() => {
         float a = clamp(max(c.r, max(c.g, c.b)), 0.0, 1.0) * vA; gl_FragColor = vec4(c * vA, a); }`);
   }
   let atlasTex = null;
+  // every upload makes new GPU buffers: the old ones must be deleted or they pile up (the page slows down more and more until it is reloaded)
+  function freeBuf() {
+    if (buf && gl) for (const k in buf) if (buf[k] instanceof WebGLBuffer) gl.deleteBuffer(buf[k]);
+    buf = null;
+  }
   function upload() {
     const pos = [], nor = [], uv = [], tile = [];
     for (const f of model.faces) {
@@ -442,7 +449,7 @@ const viewer = (() => {
       const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
       let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
       const t = ShipTextures.tile(f.tex);
-      [a, b, c].forEach((p, k) => { pos.push(p[0], p[1], p[2]); nor.push(nx, ny, nz); const q = f.uv ? f.uv[k] : [0, .5]; uv.push(q[0], q[1]); tile.push(t.col, t.row, t.tint); });
+      [a, b, c].forEach((p, k) => { pos.push(p[0], p[1], p[2]); nor.push(nx, ny, nz); const q = f.uv ? f.uv[k] : [0, .5]; uv.push(q[0], q[1]); tile.push(t.col, t.row, t.tint + (t.dark ? 2 : 0)); });
     }
     const mkb = arr => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.STATIC_DRAW); return b; };
     const lp = []; for (const l of model.lasers) lp.push(...scene(l));

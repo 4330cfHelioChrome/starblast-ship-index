@@ -63,8 +63,27 @@
     </div>
     <p class="dim vnote">Approximate preview: the shape follows the ship editor; the textures are new drawings in the same style, not the game's own.</p>
   </div>
-  <div id="paneCode" class="dpane" role="tabpanel" hidden><textarea id="codeText" readonly spellcheck="false" wrap="off"></textarea></div>
-  <div class="dfoot"><span id="codeStatus" class="dim"></span><button type="button" id="codeApply" class="dbtn" hidden title="Rebuild the 3D model from the code above">Update 3D</button><button type="button" id="codeCopy" class="dbtn">Copy code</button></div>
+  <div id="paneCode" class="dpane" role="tabpanel" hidden>
+    <div class="codebar">
+      <button type="button" id="findBtn" class="dbtn ghost" title="Find and replace in the code (Ctrl+F)">Find / Replace</button>
+      <span class="grow"></span>
+      <button type="button" id="codeApply" class="dbtn" hidden title="Rebuild the 3D model from the code below">Update 3D</button>
+      <button type="button" id="codeCopy" class="dbtn ghost">Copy code</button>
+    </div>
+    <div id="findBar" class="findbar" role="search" hidden>
+      <input id="findIn" type="text" placeholder="Find" aria-label="Find" autocomplete="off" spellcheck="false">
+      <input id="replIn" type="text" placeholder="Replace with" aria-label="Replace with" autocomplete="off" spellcheck="false">
+      <label class="chk" title="Match case"><input type="checkbox" id="findCase">Aa</label>
+      <button type="button" id="findPrev" title="Previous match (Shift+Enter)" aria-label="Previous match">↑</button>
+      <button type="button" id="findNext" title="Next match (Enter)" aria-label="Next match">↓</button>
+      <button type="button" id="replOne">Replace</button>
+      <button type="button" id="replAll">Replace all</button>
+      <span id="findCount" class="dim" role="status"></span>
+      <button type="button" id="findClose" aria-label="Close find and replace" title="Close (Esc)">×</button>
+    </div>
+    <div class="codewrap"><pre id="codeMirror" aria-hidden="true"></pre><textarea id="codeText" readonly spellcheck="false" wrap="off"></textarea></div>
+  </div>
+  <div class="dfoot"><span id="codeStatus" class="dim"></span></div>
 </dialog>
 <div id="tip" class="tip" hidden role="tooltip"></div>
 <div id="selbar" class="selbar" hidden role="region" aria-label="Selected ships"></div>
@@ -255,6 +274,75 @@ async function modShip(setId, ship) {      // ship export code -> ship editor co
   const o = { ...found }; delete o.typespec;
   return { ship: o, code: ShipParse.compactCoffee('return ' + js2coffee.build('model=' + JSON5.stringify(o)).code), mod, raw };
 }
+
+/* find and replace in the code (Ctrl+F while the code is shown) */
+(() => {
+  const ta = $('codeText'), fi = $('findIn'), ri = $('replIn'), bar = $('findBar'), cs = $('findCase');
+  const mirror = $('codeMirror'), esc2 = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  // the matches are painted on a copy of the text behind the code (a text field hides its selection while another field has the focus)
+  const paint = (all, cur) => {
+    if (bar.hidden || !all.length) { mirror.textContent = ''; return; }
+    const n = fi.value.length, t = ta.value; let out = '', last = 0;
+    all.forEach((pos, k) => { out += esc2(t.slice(last, pos)) + `<mark${k === cur ? ' class="cur"' : ''}>` + esc2(t.slice(pos, pos + n)) + '</mark>'; last = pos + n; });
+    mirror.innerHTML = out + esc2(t.slice(last)) + '\n'; mirror.scrollTop = ta.scrollTop; mirror.scrollLeft = ta.scrollLeft;
+  };
+  ta.addEventListener('scroll', () => { mirror.scrollTop = ta.scrollTop; mirror.scrollLeft = ta.scrollLeft; });
+  const matches = () => { const q = fi.value; if (!q) return []; const hay = cs.checked ? ta.value : ta.value.toLowerCase(), n = cs.checked ? q : q.toLowerCase(), out = []; let i = 0;
+    while ((i = hay.indexOf(n, i)) >= 0) { out.push(i); i += n.length; } return out; };
+  const count = (all, cur) => { $('findCount').textContent = !fi.value ? '' : all.length ? `${cur >= 0 ? cur + 1 : '–'} of ${all.length}` : 'no matches'; };
+  const select = (pos, len) => {                                   // select the match and bring it into view (the textarea keeps its own scroll)
+    ta.setSelectionRange(pos, pos + len);
+    const lh = parseFloat(getComputedStyle(ta).lineHeight) || 17, line = ta.value.slice(0, pos).split('\n').length - 1;
+    ta.scrollTop = Math.max(0, line * lh - ta.clientHeight / 2);
+  };
+  const step = dir => {
+    const all = matches(); if (!all.length) { count(all, -1); return; }
+    const from = dir > 0 ? ta.selectionEnd : ta.selectionStart - 1;
+    let k = dir > 0 ? all.findIndex(x => x >= from) : all.length - 1 - [...all].reverse().findIndex(x => x <= from);
+    if (k < 0 || k >= all.length || (dir < 0 && all.every(x => x > from))) k = dir > 0 ? 0 : all.length - 1;
+    select(all[k], fi.value.length); count(all, k); paint(all, k);
+  };
+  const changed = () => { ta.dispatchEvent(new Event('input', { bubbles: true })); if (!bar.hidden) paint(matches(), -1); };       // the 3D model follows the edit
+  const open = () => {
+    if (!$('codeDlg').open) return;
+    if (getComputedStyle($('paneCode')).display === 'none') pane('code');                // narrow screens: switch to the Code tab (side by side on wide ones)
+    bar.hidden = false; $('findBtn').setAttribute('aria-pressed', 'true');
+    const sel = ta.value.slice(ta.selectionStart, ta.selectionEnd); if (sel && !sel.includes('\n')) fi.value = sel;
+    fi.focus(); fi.select(); const all = matches(); count(all, -1); paint(all, -1);
+  };
+  const close = () => { bar.hidden = true; $('findBtn').setAttribute('aria-pressed', 'false'); mirror.textContent = ''; ta.focus(); };
+  $('findBtn').onclick = () => bar.hidden ? open() : close();
+  $('findClose').onclick = close;
+  $('findNext').onclick = () => step(1); $('findPrev').onclick = () => step(-1);
+  fi.oninput = () => { const all = matches(); count(all, -1); paint(all, -1); };
+  cs.onchange = fi.oninput;
+  const replaceOne = () => {
+    if (ta.readOnly) return;
+    const q = fi.value; if (!q) return;
+    const sel = ta.value.slice(ta.selectionStart, ta.selectionEnd);
+    if ((cs.checked ? sel : sel.toLowerCase()) === (cs.checked ? q : q.toLowerCase())) {
+      const a = ta.selectionStart; ta.setRangeText(ri.value, a, ta.selectionEnd, 'end'); changed();
+    }
+    step(1);
+  };
+  $('replOne').onclick = replaceOne;
+  $('replAll').onclick = () => {
+    if (ta.readOnly || !fi.value) return;
+    const re = new RegExp(fi.value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), cs.checked ? 'g' : 'gi'), n = (ta.value.match(re) || []).length;
+    if (!n) { count([], -1); return; }
+    const top = ta.scrollTop; ta.value = ta.value.replace(re, () => ri.value); ta.scrollTop = top; changed();
+    $('findCount').textContent = `${n} replaced`;
+  };
+  fi.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); step(e.shiftKey ? -1 : 1); } });
+  ri.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); replaceOne(); } });
+  bar.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } });
+  document.addEventListener('keydown', e => {
+    if (!$('codeDlg').open || !(e.ctrlKey || e.metaKey) || e.altKey) return;
+    if (e.key === 'f' || e.key === 'F') { e.preventDefault(); open(); }
+    else if ((e.key === 'g' || e.key === 'G') && !bar.hidden) { e.preventDefault(); step(e.shiftKey ? -1 : 1); }
+  });
+  $('codeDlg').addEventListener('close', () => { bar.hidden = true; mirror.textContent = ''; $('findBtn').setAttribute('aria-pressed', 'false'); });
+})();
 
 /* paste code: ship editor code or a modding script, read in the browser only */
 let pasted = [], pasteKind = '';
@@ -747,7 +835,6 @@ $('fireBtn').onclick = () => { const on = $('fireBtn').getAttribute('aria-presse
 function pane(name) {
   $('paneModel').hidden = name !== 'model'; $('paneCode').hidden = name !== 'code';
   $('tabModel').setAttribute('aria-selected', String(name === 'model')); $('tabCode').setAttribute('aria-selected', String(name === 'code'));
-  $('codeCopy').hidden = name !== 'code';
   if (name === 'model') viewer.redraw();
 }
 document.querySelectorAll('.dtabs button').forEach(b => b.onclick = () => pane(b.dataset.pane));

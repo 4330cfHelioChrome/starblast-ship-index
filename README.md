@@ -31,9 +31,9 @@ A static site on GitHub Pages. No server to run.
   in the [Starblast Mods Archive](https://bhpsngum.github.io/starblast/mods/). A ship the source does not contain says so.
 - **3D preview**: the same dialog has a 3D model tab. You can drag to rotate, scroll or pinch to zoom, and jump to
   top, side, front and 3D views. The shape is built the way the ship editor builds it (see below); booster flames show behind every propeller, and
-  panels are textured from the editor's texture chart (greys, window panels, light strips, rainbow...), cut live out of the picture on the Starblast wiki (nothing is copied into this site; drawn look-alikes are used if the picture cannot be read). A colour control (eight swatches, a slider whose track
-  shows the colour range, and a degree readout; keyboard friendly, with large touch targets on phones and the last colour remembered)
-  changes the ship colour that the colour-based textures and the flames follow.
+  panels are textured from the editor's texture chart (grays, window panels, light strips, rainbow...), cut live out of the picture on the Starblast wiki (nothing is copied into this site; drawn look-alikes are used if the picture cannot be read). A color control (eight swatches, a slider whose track
+  shows the color range, and a degree readout; keyboard friendly, with large touch targets on phones and the last color remembered)
+  changes the ship color that the color-based textures and the flames follow.
 - Stats are shown as base → fully upgraded (shield, shield regen, energy, energy regen, turning, acceleration,
   speed; mass is fixed).
 - Select up to four ships (click them in the tree, or tick them in the table) and compare them side by side. The
@@ -46,7 +46,7 @@ A static site on GitHub Pages. No server to run.
   the data comes from), one on the "Stats only" note of a set without code, and one in the ship dialog (where the code comes from).
 - Made for phones, tablets and desktops: on phones the first visit opens the table and the tree uses compact text nodes with a
   "scroll sideways" hint; the ship dialog scrolls inside the screen (also on a phone held sideways) with a fixed header; on touch screens
-  checkboxes, buttons and the colour control are larger. Nothing makes the page itself scroll sideways from 320 px up.
+  checkboxes, buttons and the color control are larger. Nothing makes the page itself scroll sideways from 320 px up.
 - Your last view, set, class, tier and sort order are remembered in the browser.
 
 ## Where the data comes from
@@ -97,11 +97,11 @@ keep, drops `typespec` and converts it the same way. Names are matched ignoring 
 
 **3D preview** (`model.js`): a port of the ship editor's own geometry code. Each body is a ring of `section_segments`
 stretched along its sections (`position`, `width`, `height`, `offset`, `angle`, `vertical`) and mirrored when it is off
-centre; each wing is a strip of segments with a bump, built on both sides; `scale` applies at the end. The page draws the
+center; each wing is a strip of segments with a bump, built on both sides; `scale` applies at the end. The page draws the
 triangles with WebGL (no 3D library) and a depth buffer, so surfaces never show through each other, lit by a fixed light; without WebGL it falls back to a 2D canvas with sorted triangles, with each panel textured by its texture number (`textures.js` draws a sheet of 64 tiles on a canvas, patterned like the texture chart, and the page then replaces the charted tiles with the game's own panels cut out of the wiki's chart picture:
-greys 0-5, flat misc colours, window panels 8 and 9, stripes 12 and 13, blue 14, lit panels 10, 11, 16, 17, 18, whites 42-50, a rainbow 39, a
-fixed red 62; the editor shows texture 15 as 13). The textures are drawn in red where they follow the ship colour, and the shader swaps that
-red for the chosen colour. Texture coordinates follow the editor: round each body section in half turns (repeated on long thin bodies) and
+grays 0-5, flat misc colors, window panels 8 and 9, stripes 12 and 13, blue 14, lit panels 10, 11, 16, 17, 18, whites 42-50, a rainbow 39, a
+fixed red 62; the editor shows texture 15 as 13). The textures are drawn in red where they follow the ship color, and the shader swaps that
+red for the chosen color. Texture coordinates follow the editor: round each body section in half turns (repeated on long thin bodies) and
 once down each section. These are new drawings of similar patterns, not the game's image files. Boosters are six flat quads round the length axis behind each `propeller` body, drawn as added light. Cannon positions are white dots. The ship's real materials are not drawn.
 
 The libraries (json5, js2coffee, CoffeeScript; all MIT) are vendored in `vendor/` and only loaded when a code button or **Paste code** is used. If a source

@@ -456,10 +456,10 @@ const viewer = (() => {
         float rear = smoothstep(bl, -bl, p.x);                                       // 0 at the front, 1 at the rear
         // as in the recording of the real game the head is a pale ship-colour pill with only a small, soft brightening inside, not a big white core
         float e = length(vec2((p.x + 0.2 * bl) / 1.0, p.y / 0.9));
-        float core = (1.0 - smoothstep(0.3, 0.9, e)) * 0.5, bloom = pow(1.0 - smoothstep(0.0, 1.6, e), 2.0) * 0.2;
+        float core = (1.0 - smoothstep(0.3, 0.9, e)) * 0.5, bloom = pow(1.0 - smoothstep(0.0, 3.0, e), 2.2) * 0.75;   // the highlight glows: a wide soft bloom round the bright spot
         // the bigger the shot, the more of its rear is white-hot (recording of the real game, big twin shots: pale front, white rear 40%, soft change between)
         float hot = smoothstep(1.8, 3.2, vS), white = smoothstep(0.4, 0.85, rear) * hot;
-        vec3 c = (mix(uCol, vec3(1.0), 0.25 + 0.3 * hot) * (0.75 + 0.35 * tube) * (0.9 + 0.2 * rear) * body * (1.0 - 0.5 * white) + vec3(1.0) * white * body * 0.9 + vec3(1.0) * core * (0.6 + 0.6 * hot) + uCol * bloom) * 1.2;
+        vec3 c = (mix(uCol, vec3(1.0), 0.25 + 0.3 * hot) * (0.65 + 0.3 * tube) * (0.9 + 0.2 * rear) * body * (1.0 - 0.5 * white) + vec3(1.0) * white * body * 0.75 + vec3(1.0) * core * (0.6 + 0.6 * hot) + mix(uCol, vec3(1.0), 0.3) * bloom) * 1.0;
         float a = clamp(max(c.r, max(c.g, c.b)), 0.0, 1.0) * vA; gl_FragColor = vec4(c * vA, a); }`);
   }
   let atlasTex = null;

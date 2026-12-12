@@ -201,7 +201,12 @@ async function editorCode(name) {
 // Sets that have a script in the Starblast Mods Archive (bhpsngum.github.io/starblast/mods/): the archive entry name for each.
 const archiveOf = setId => ((data && data.sets.find(x => x.id === setId)) || {}).archive;   // each set names its Mods Archive entry
 const ARCHIVE_URL = 'https://bhpsngum.github.io/starblast/mods/modsinfo.json';
-const canCode = s => s.code !== undefined ? s.code : (s.set === 'vanilla' || !!archiveOf(s.set));   // `code` is checked at build time; the old rule is the fallback
+// Ship code comes first from pmgl's Starblast modding repository (mods/): a set's own file, then vanilla.js; what it does not cover keeps the old source
+const PMGL_URL = 'https://raw.githubusercontent.com/pmgl/starblast-modding/master/mods/', PMGL_REPO = 'https://github.com/pmgl/starblast-modding/tree/master/mods/';
+const PMGL_FILE = { vanilla: 'vanilla.js', mcst: 'mcst.js', nautic: 'nauticseries.js', useries: 'useries.js', alien: 'alienintrusion.js', kest: 'kest.js',
+  ctf: 'capture_the_flag.js', dtm: 'destroy_the_mothership.js', sdc: 'dueling_championship.js', src: 'racing_championship.js', racing: 'racing.js',
+  escalation: 'escalation.js', rumble: 'rumble.js', megarumble: 'mega_rumble.js', strawberry: 'strawberry.js', prototypes: 'prototypes.js' };
+const canCode = s => s.code !== undefined ? s.code : (!!PMGL_FILE[s.set] || s.set === 'vanilla' || !!archiveOf(s.set));   // `code` is checked at build time; the old rule is the fallback   // `code` is checked at build time; the old rule is the fallback
 const CUBE_ICON = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M8 1.5 14 4.8v6.4L8 14.5 2 11.2V4.8zM2 4.8l6 3.3 6-3.3M8 8.1v6.4"/></svg>';
 const codeBtn = (s, on) => `<button type="button" class="codebtn${on ? ' on' : ''}" data-code="${esc(s.id)}" data-set="${esc(s.set)}" title="3D model and ship editor code" aria-label="3D model and ship editor code for ${esc(s.name)}"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><path d="M8 1.5 14 4.8v6.4L8 14.5 2 11.2V4.8zM2 4.8l6 3.3 6-3.3M8 8.1v6.4"/></svg><span class="lbl">3D</span></button>`;
 const squash = n => String(n).toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -212,6 +217,25 @@ async function archiveMod(setId) {          // the archive entry, and the raw UR
   if (!mod) throw new Error('the mod is not in the archive list any more');
   const m = /^https:\/\/github\.com\/([^/]+)\/([^/]+)\/(?:blob|tree)\/(.+)$/.exec(mod.link.url || '');
   return { mod, raw: m ? `https://raw.githubusercontent.com/${m[1]}/${m[2]}/${m[3]}` : null };
+}
+const pmglCache = {};
+async function pmglShip(setId, ship) {       // the ship from pmgl's repository, or null when it is not there (or the repository cannot be read)
+  const own = PMGL_FILE[setId]; if (!own) return null;
+  for (const file of [own, 'vanilla.js'].filter((f, i, a) => a.indexOf(f) === i)) {
+    try {
+      if (!pmglCache[file]) {
+        const r = await fetch(PMGL_URL + file); if (!r.ok) throw new Error('HTTP ' + r.status);
+        const ships = new Map(); for (const o of ShipParse.scriptShips(await r.text())) if (!ships.has(squash(o.name))) ships.set(squash(o.name), o);
+        pmglCache[file] = ships;
+      }
+      const found = pmglCache[file].get(squash(ship.name)) || pmglCache[file].get(squash(ship.id));
+      if (!found) continue;
+      await Promise.all([loadScript('vendor/json5.min.js'), loadScript('vendor/js2coffee.js')]);
+      const o = { ...found }; delete o.typespec;
+      return { ship: o, code: ShipParse.compactCoffee('return ' + js2coffee.build('model=' + JSON5.stringify(o)).code), file, pmgl: true };
+    } catch (e) { delete pmglCache[file]; /* unreachable now: try the next file, then the old source */ }
+  }
+  return null;
 }
 async function modShip(setId, ship) {      // ship export code -> ship editor code, from the mod's script
   const { mod, raw: archiveRaw } = await archiveMod(setId);
@@ -739,7 +763,10 @@ async function openCode(setId, shipId) {
   const how = 'Paste the code into the ship editor\'s code pane, or save it as a .txt file and use Load ship.';
   try {
     let r, src;
-    if (setId === 'vanilla') {
+    r = await pmglShip(setId, s);
+    if (r) {
+      src = `Read live from <a href="${PMGL_REPO}${esc(r.file)}" target="_blank" rel="noopener">mods/${esc(r.file)}</a> in the <a href="https://github.com/pmgl/starblast-modding" target="_blank" rel="noopener">Starblast modding repository</a> by pmgl (Neuronality, MIT license). The model belongs to its authors.`;
+    } else if (setId === 'vanilla') {
       r = await editorCode(s.name);
       src = 'Read live from the <a href="https://starblast.io/shipeditor/" target="_blank" rel="noopener">Starblast ship editor</a>. The model belongs to Neuronality.';
     } else {

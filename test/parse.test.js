@@ -141,3 +141,11 @@ test('weaponOf adds up the cannons: damage per volley and damage per second', ()
 test('weaponOf also reads the lasers of a typespec', () => {
   assert.deepEqual(weaponOf({ typespec: { lasers: [{ damage: [5, 6], rate: 4 }] } }), { guns: 1, damage: [5, 6], dps: [20, 24] });
 });
+
+test('viewLasers turns compiled cannons into editor units, and isMarker finds the team ring bodies', () => {
+  const { viewLasers, isMarker } = require('../parse');
+  const o = { size: 1.2, bodies: { a: {} }, typespec: { lasers: [{ x: 1.2, y: -2.4, z: 0, angle: 0, damage: [1, 2], rate: 2, number: 1 }] } };
+  const l = viewLasers(o); assert.deepEqual([l[0].x, l[0].y, l[0].z, l[0].rate], [50, -100, 0, 2]);
+  assert.equal(viewLasers({ ...o, bodies: { a: { laser: {} } } }), null); assert.equal(viewLasers({ ...o, lasers: [] }), null); assert.equal(viewLasers({ size: 1, bodies: {} }), null);
+  assert.ok(isMarker('teamMarker') && isMarker('teamMarkerOuter') && !isMarker('marker'));
+});

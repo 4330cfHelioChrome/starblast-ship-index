@@ -18,13 +18,13 @@ const SETS = [
   { id: 'nautic', archive: 'Nautic Series', name: 'Nautic Series', category: 'Nautic Series ships', min: 25, trees: [{ page: 'Nautic Series' }] },
   { id: 'useries', archive: 'U-Series', name: 'U-Series', category: 'U-Series ships', min: 20, trees: [{ page: 'U-Series' }] },
   { id: 'alien', archive: 'Alien Intrusion', name: 'Alien Intrusion', category: 'Alien Intrusion ships', min: 30, trees: [{ page: "Goldman's Aerospace Alien Intrusion" }] },
-  { id: 'kest', note: 'Stats only: the KEST script is on Pastebin, which does not let other sites read it, so there is no code or 3D view.', noteLink: 'https://pastebin.com/jSXp6CT6', name: 'KEST', category: "KEST (Kleinem's Enhanced Ship Tree) ships", min: 30, trees: [{ page: 'KEST' }] },
+  { id: 'kest', name: 'KEST', category: "KEST (Kleinem's Enhanced Ship Tree) ships", min: 30, trees: [{ page: 'KEST' }] },
   // Mods without an upgrade tree: ships are picked per match, so they only get the table.
   { id: 'br', note: 'Stats only: the Mods Archive link to the Battle Royale script no longer works.', name: 'Battle Royale', category: 'Battle Royale ships', min: 3, flat: true },
   { id: 'ctf', archive: 'Capture The Flag', name: 'Capture the Flag', category: 'Capture the Flag (CTF) ships', min: 10, flat: true },
   { id: 'dtm', archive: 'Destroy the Mothership', name: 'Destroy the Mothership', category: 'DTM (Destroy the Mothership) ships', min: 8, flat: true },
   { id: 'sdc', archive: 'Starblast Dueling Championship', name: 'SDC', category: 'SDC', min: 8, flat: true },
-  { id: 'src', note: 'Stats only: the SRC scripts are one file per track in a repository, with no single ship script.', noteLink: 'https://github.com/GoldmanAerospace/SRC-All-track-codes-', name: 'SRC', category: 'Starblast Racing Championship ships', min: 4, flat: true },
+  { id: 'src', name: 'SRC', category: 'Starblast Racing Championship ships', min: 4, flat: true },
   { id: 'racing', archive: 'Starblast Racing', name: 'Racing (old)', category: 'Racing ships', min: 3, flat: true },
   { id: 'escalation', archive: 'Escalation', name: 'Escalation (old)', category: 'Escalation', min: 15, flat: true },
 ];

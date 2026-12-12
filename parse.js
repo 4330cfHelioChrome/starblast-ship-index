@@ -142,6 +142,23 @@ const pair = v => {
 };
 
 // A ship's stats straight from its export data. Pages on the wiki are not needed: specs hold the same numbers.
+// Damage and damage per second of a ship's cannons, from the compiled `lasers` list of its script: each cannon fires `number` shots of
+// `damage` (a [base, max] pair or a single number) `rate` times a second. Returns { guns, damage: [base, max] (one volley of every cannon),
+// dps: [base, max] } or null when the ship has no cannons.
+function weaponOf(o) {
+  const raw = (o && o.lasers) || (o && o.typespec && o.typespec.lasers);        // the game's compiled list (mirrored cannons are listed twice)
+  const ls = Array.isArray(raw) ? raw.filter(l => l && typeof l === 'object') : [];
+  if (!ls.length) return null;
+  const ends = v => { const a = Array.isArray(v) ? v.filter(Number.isFinite) : Number.isFinite(v) ? [v] : []; return a.length ? [a[0], a[a.length - 1]] : [0, 0]; };
+  let volley = [0, 0], dps = [0, 0];
+  for (const l of ls) {
+    const n = Number.isFinite(l.number) && l.number > 0 ? l.number : 1, r = Number.isFinite(l.rate) && l.rate > 0 ? l.rate : 1, d = ends(l.damage);
+    volley = volley.map((x, i) => x + d[i] * n); dps = dps.map((x, i) => x + d[i] * n * r);
+  }
+  const rd = x => Math.round(x * 10) / 10;
+  return { guns: ls.length, damage: volley.map(rd), dps: dps.map(rd) };
+}
+
 function shipFromScript(o, setId, link) {
   const sp = o.specs || {};
   const stats = {
@@ -152,7 +169,7 @@ function shipFromScript(o, setId, link) {
   };
   if (Object.values(stats).some(v => !v)) return null;
   return { name: o.name.replace(/_/g, ' '), set: setId, tier: Number.isFinite(o.level) ? o.level : 0, stats,
-    designer: typeof o.designer === 'string' ? o.designer : typeof o.author === 'string' ? o.author : null, link, id: o.name };
+    designer: typeof o.designer === 'string' ? o.designer : typeof o.author === 'string' ? o.author : null, link, id: o.name, weapon: weaponOf(o) };
 }
 
 
@@ -178,5 +195,5 @@ function compactCoffee(code, width = 100) {
   });
 }
 
-return { scriptShips, shipFromScript, compactCoffee, num, range, plain, parseInfobox, toShip, STATS };
+return { weaponOf, scriptShips, shipFromScript, compactCoffee, num, range, plain, parseInfobox, toShip, STATS };
 });

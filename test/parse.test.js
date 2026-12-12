@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { range, plain, parseInfobox, toShip, scriptShips, shipFromScript } = require('../parse');
+const { range, plain, parseInfobox, toShip, scriptShips, shipFromScript, weaponOf } = require('../parse');
 
 const page = `{{SameName|X}}
 {{Ship-Infobox
@@ -129,4 +129,15 @@ test('compactCoffee puts plain arrays back on one line and wraps long ones', () 
   assert.ok(out.includes('[0, 10, 20') && out.trim().endsWith(']'));
   const objs = 'a: [\n  {\n    x: 1\n  }\n]\n';
   assert.equal(compactCoffee(objs), objs);                   // arrays of objects are left alone
+});
+
+test('weaponOf adds up the cannons: damage per volley and damage per second', () => {
+  assert.equal(weaponOf({ name: 'X' }), null);
+  assert.deepEqual(weaponOf({ lasers: [{ damage: [6, 8], rate: 3, number: 1 }, { damage: [6, 8], rate: 3, number: 1 }] }), { guns: 2, damage: [12, 16], dps: [36, 48] });
+  assert.deepEqual(weaponOf({ lasers: [{ damage: 10, rate: 2, number: 3 }] }), { guns: 1, damage: [30, 30], dps: [60, 60] });
+  assert.deepEqual(weaponOf({ lasers: [{ damage: [1.25, 1.25], rate: 1.5 }] }).dps, [1.9, 1.9]);
+});
+
+test('weaponOf also reads the lasers of a typespec', () => {
+  assert.deepEqual(weaponOf({ typespec: { lasers: [{ damage: [5, 6], rate: 4 }] } }), { guns: 1, damage: [5, 6], dps: [20, 24] });
 });

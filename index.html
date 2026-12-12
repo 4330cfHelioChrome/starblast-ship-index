@@ -222,6 +222,13 @@ async function archiveMod(setId) {          // the archive entry, and the raw UR
   return { mod, raw: m ? `https://raw.githubusercontent.com/${m[1]}/${m[2]}/${m[3]}` : null };
 }
 const pmglCache = {};
+// The ship as the 3D view builds it: without its team ring (the teamMarker bodies) and, when its cannons are only in the compiled form, with them
+function viewOf(found) {
+  const v = { ...found }; delete v.typespec;
+  v.bodies = Object.fromEntries(Object.entries(found.bodies || {}).filter(([k]) => !ShipParse.isMarker(k)));
+  const l = ShipParse.viewLasers(found); if (l) v.lasers = l;
+  return v;
+}
 async function pmglShip(setId, ship) {       // the ship from pmgl's repository, or null when it is not there (or the repository cannot be read)
   const own = PMGL_FILE[setId]; if (!own) return null;
   for (const file of [own, 'vanilla.js'].filter((f, i, a) => a.indexOf(f) === i)) {
@@ -235,7 +242,7 @@ async function pmglShip(setId, ship) {       // the ship from pmgl's repository,
       if (!found) continue;
       await Promise.all([loadScript('vendor/json5.min.js'), loadScript('vendor/js2coffee.js')]);
       const o = { ...found }; delete o.typespec;
-      return { ship: o, code: ShipParse.compactCoffee('return ' + js2coffee.build('model=' + JSON5.stringify(o)).code), file, pmgl: true };
+      return { ship: o, view: viewOf(found), code: ShipParse.compactCoffee('return ' + js2coffee.build('model=' + JSON5.stringify(o)).code), file, pmgl: true };
     } catch (e) { delete pmglCache[file]; /* unreachable now: try the next file, then the old source */ }
   }
   return null;
@@ -256,7 +263,7 @@ async function modShip(setId, ship) {      // ship export code -> ship editor co
   if (!found) return null;
   await Promise.all([loadScript('vendor/json5.min.js'), loadScript('vendor/js2coffee.js')]);
   const o = { ...found }; delete o.typespec;
-  return { ship: o, code: ShipParse.compactCoffee('return ' + js2coffee.build('model=' + JSON5.stringify(o)).code), mod, raw };
+  return { ship: o, view: viewOf(found), code: ShipParse.compactCoffee('return ' + js2coffee.build('model=' + JSON5.stringify(o)).code), mod, raw };
 }
 
 /* (i) buttons: long explanations stay closed until asked for */
@@ -702,7 +709,7 @@ async function openCode(setId, shipId) {
     if (!r) { $('codeNote').textContent = ''; $('codeStatus').textContent = 'This ship was not found in ' + (setId === 'vanilla' ? 'the editor\'s ship list.' : 'the mod\'s script.'); return; }
     $('codeNote').innerHTML = src + ' ' + how + '';
     $('codeText').value = r.code; paintCode(); $('codeCopy').disabled = false;
-    const m = ShipModel.build(r.ship);
+    const m = ShipModel.build(r.view || r.ship);
     $('codeStatus').textContent = m.vertices.length ? `${m.vertices.length} vertices · ${m.faces.length} faces · ${r.code.split('\n').length} lines of code` : r.code.split('\n').length + ' lines of code';
     viewer.show(m); $('modelEmpty').hidden = m.faces.length > 0;
     setGuns(m);

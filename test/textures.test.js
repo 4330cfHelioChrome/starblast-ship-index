@@ -22,7 +22,7 @@ test('every texture has its own place on the 8 x 8 sheet', () => {
   assert.equal(seen.size, COLS * ROWS - 2);
 });
 
-test('the ship-colour textures are flagged for tinting, the others are not', () => {
+test('the ship-color textures are flagged for tinting, the others are not', () => {
   for (const n of [10, 11, 16, 17, 18, 42, 43, 48, 49, 50, 63, 31]) assert.equal(tile(n).tint, 1, 'texture ' + n);
   for (const n of [0, 5, 6, 7, 8, 9, 12, 13, 14, 15, 39, 62]) assert.equal(tile(n).tint, 0, 'texture ' + n);
   assert.ok(TINTED.has(63));

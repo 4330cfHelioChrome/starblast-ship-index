@@ -15,7 +15,10 @@
     const t = raw === 15 ? 13 : Math.floor(raw);
     return t === 31 ? 63 : (t >= 0 && t < 64 ? t : 0);
   }
-  const tile = raw => { const t = canon(raw); return { t, col: t % COLS, row: Math.floor(t / COLS), tint: TINTED.has(t) ? 1 : 0 }; };
+  // n.9 (3.9 on the Aries) is the darker variant of texture n: `dark` is set, and the viewer paints it much blacker than n itself
+  const isDark = raw => { const f = raw - Math.floor(raw); return Math.abs(f - .9) < .05; };
+  const DARK = .28;
+  const tile = raw => { const t = canon(raw); return { t, col: t % COLS, row: Math.floor(t / COLS), tint: TINTED.has(t) ? 1 : 0, dark: isDark(raw) }; };
 
   const rgb = (r, g, b) => `rgb(${r},${g},${b})`;
   function rng(seed) { let x = seed; return () => (x = (x * 1664525 + 1013904223) >>> 0) / 4294967296; }
@@ -130,5 +133,5 @@
     });
     return n;
   }
-  return { atlas, tile, canon, TW, TH, COLS, ROWS, TINTED, CHART, CHART_URL, fromChart };
+  return { isDark, DARK, atlas, tile, canon, TW, TH, COLS, ROWS, TINTED, CHART, CHART_URL, fromChart };
 });

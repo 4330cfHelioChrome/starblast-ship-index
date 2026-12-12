@@ -23,7 +23,7 @@
   color-scheme: dark;
   --bg: #0f1114; --panel: #16191e; --line: #22262d; --line2: #343a44;
   --text: #e8eaee; --dim: #8a919d; --accent: #e8eaee; --ok: #7ab8a3; --bad: #d59590;
-  /* data palette: one place for every chart colour (the charts read these at start-up) */
+  /* data palette: one place for every chart color (the charts read these at start-up) */
   /* muted on purpose: saturation about 30-45%, so the charts stay calm on the dark background */
   --c-america: #8ba4c6; --c-europe: #7cb6a6; --c-asia: #ceb288;   /* regions */
   --c-total: #e8eaee; --c-violet: #b2a4cc;                          /* totals, single series, peak line */
@@ -252,7 +252,7 @@ footer a.gh:hover { color: var(--text); }
 @media (max-width: 640px) { .info { width: 32px; height: 32px; } .tabrow .info { margin-bottom: 2px; } }
 
 
-/* ship colour control: swatches, a slider with the colour range as its track, and a readout */
+/* ship color control: swatches, a slider with the color range as its track, and a readout */
 .huebox { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; margin-top: 12px; padding: 10px 12px; border: 1px solid var(--line2); background: var(--panel); }
 .huelbl { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--dim); }
 .swatches { display: inline-flex; flex-wrap: wrap; gap: 6px; max-width: 100%; }
@@ -329,8 +329,12 @@ body.has-fab { padding-bottom: 96px; }
 .bar2 .fill { position: absolute; left: 0; top: 0; max-width: 100%; }
 .bar2 .num { flex: none; min-width: 78px; text-align: right; }
 /* paste code */
-.pastebtn { background: none; border: 1px solid var(--line2); color: var(--dim); font: inherit; font-size: 12px; padding: 3px 10px; cursor: pointer; margin-left: auto; margin-right: 8px; margin-bottom: 6px; }
-.pastebtn:hover { color: var(--text); border-color: var(--dim); }
+.pastebtn { background: var(--accent); border: 1px solid var(--accent); color: var(--bg); font: inherit; font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; padding: 5px 14px; cursor: pointer; margin-left: auto; margin-right: 10px; margin-bottom: 6px; }
+.pastebtn:hover { filter: brightness(1.12); }
+.pastebtn:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 .pastebtn + .info { margin-left: 0; }
 #pasteText { margin: 0 16px; width: calc(100% - 32px); height: clamp(180px, 40vh, 320px); resize: vertical; background: var(--bg); color: var(--text); border: 1px solid var(--line2); font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace; padding: 10px; }
 #pasteShip { max-width: 40%; background: var(--panel); color: var(--text); border: 1px solid var(--line2); font: inherit; font-size: 13px; padding: 4px 6px; }
+
+#codeText.editing { cursor: text; border-color: var(--accent); }
+#codeApply[hidden] { display: none; }

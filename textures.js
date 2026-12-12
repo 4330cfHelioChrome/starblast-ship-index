@@ -1,7 +1,7 @@
 // Panel textures for the 3D preview, drawn here with the 2D canvas to look like the texture chart of the Starblast ship editor:
-// greys 0-5, flat misc colours 6-9 and 12-15, lit panels 10, 11, 16, 17, 18, whites 42-50, a rainbow 39, a fixed red 62 and the plain
-// ship-colour texture 63. These are new drawings of the same kind of patterns, not the game's image files.
-// Textures that follow the ship colour are drawn with red marking the part that changes; the viewer swaps red for the ship colour.
+// grays 0-5, flat misc colors 6-9 and 12-15, lit panels 10, 11, 16, 17, 18, whites 42-50, a rainbow 39, a fixed red 62 and the plain
+// ship-color texture 63. These are new drawings of the same kind of patterns, not the game's image files.
+// Textures that follow the ship color are drawn with red marking the part that changes; the viewer swaps red for the ship color.
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.ShipTextures = factory();
@@ -28,7 +28,7 @@
     switch (n) {
       case 6: return fill(rgb(200, 173, 132));
       case 7: return fill(rgb(53, 70, 90));
-      case 8: {                                            // grey with two framed dark windows
+      case 8: {                                            // gray with two framed dark windows
         fill(rgb(112, 112, 116));
         for (const cx of [.245, .735]) { fill(rgb(168, 168, 170), cx - .15, .1, .3, .8); fill(rgb(40, 40, 42), cx - .1, .15, .2, .7); }
         return;
@@ -63,7 +63,7 @@
         g.fillStyle = gr; g.fillRect(0, 0, W, H); return; }
       case 62: return fill(rgb(168, 32, 32));
       case 63: return fill(rgb(220, 40, 40));
-      case 10: {                                           // grey with two dark panels of red light lines
+      case 10: {                                           // gray with two dark panels of red light lines
         fill(rgb(158, 158, 162));
         for (const x0 of [.1, .685]) { fill(rgb(34, 30, 30), x0, .06, .2, .78); dashes(rgb(235, 60, 60), 8, [x0 + .015, x0 + .105], .1, .8, .08); }
         fill(rgb(120, 120, 124), 0, .9, 1, .1); return;
@@ -76,7 +76,7 @@
         fill(rgb(168, 168, 172), 0, .86, 1, .14); for (const x of [.14, .62]) fill(rgb(240, 90, 90), x, .9, .16, .05);
         return;
       }
-      case 16: {                                           // dark rows with grey bars and scattered red dashes
+      case 16: {                                           // dark rows with gray bars and scattered red dashes
         fill(rgb(28, 24, 24));
         g.fillStyle = rgb(120, 120, 124); for (let i = 0; i < 11; i++) g.fillRect((i / 10.5) * W, 0, .018 * W, H);
         const r = rng(16); g.fillStyle = rgb(240, 90, 90);

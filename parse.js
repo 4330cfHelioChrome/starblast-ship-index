@@ -195,5 +195,17 @@ function compactCoffee(code, width = 100) {
   });
 }
 
-return { weaponOf, scriptShips, shipFromScript, compactCoffee, num, range, plain, parseInfobox, toShip, STATS };
+// Some script ships (the Prototypes mod) have no `laser` in their bodies: their cannons exist only in the compiled `typespec.lasers`, in game units
+// (editor units * 0.02 * size). This gives them as a `lasers` list in editor units, which the 3D model understands; null when the ship has cannons
+// in its bodies already (or none at all).
+function viewLasers(o) {
+  if (!o || o.lasers || Object.values(o.bodies || {}).some(b => b && b.laser)) return null;
+  const ls = o.typespec && o.typespec.lasers; if (!Array.isArray(ls) || !ls.length) return null;
+  const k = 0.02 * (Number(o.size) || 1), r = x => Math.round(x / k * 100) / 100;
+  return ls.filter(l => l && typeof l === 'object').map(l => Object.assign({}, l, { x: r(l.x || 0), y: r(l.y || 0), z: r(l.z || 0) }));
+}
+// bodies that only draw the team ring under a ship (teamMarker, teamMarkerOuter): the preview leaves them out
+const isMarker = key => /^teamMarker/i.test(String(key));
+
+return { viewLasers, isMarker, weaponOf, scriptShips, shipFromScript, compactCoffee, num, range, plain, parseInfobox, toShip, STATS };
 });

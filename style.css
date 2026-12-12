@@ -328,53 +328,12 @@ body.has-fab { padding-bottom: 96px; }
 .bar2 .track { flex: 1 1 auto; min-width: 0; display: block; position: relative; height: 9px; }
 .bar2 .fill { position: absolute; left: 0; top: 0; max-width: 100%; }
 .bar2 .num { flex: none; min-width: 78px; text-align: right; }
-/* paste code */
-.pastebtn { background: var(--accent); border: 1px solid var(--accent); color: var(--bg); font: inherit; font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; padding: 5px 14px; cursor: pointer; margin-left: auto; margin-right: 10px; margin-bottom: 6px; }
-.pastebtn:hover { filter: brightness(1.12); }
-.pastebtn:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
-.pastebtn + .info { margin-left: 0; }
-#pasteText { margin: 0 16px; width: calc(100% - 32px); height: clamp(180px, 40vh, 320px); resize: vertical; background: var(--bg); color: var(--text); border: 1px solid var(--line2); font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace; padding: 10px; }
-#pasteShip { max-width: 40%; background: var(--panel); color: var(--text); border: 1px solid var(--line2); font: inherit; font-size: 13px; padding: 4px 6px; }
-
-#codeText.editing { cursor: text; border-color: var(--accent); }
-#codeApply[hidden] { display: none; }
-
-/* wide screens: the 3D model and its code side by side, so the code can be edited while looking at the ship */
-@media (min-width: 1100px) {
-  .codedlg:not(.pastedlg) { width: min(1360px, calc(100vw - 32px)); }
-  .codedlg:not(.pastedlg)[open] { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-auto-rows: min-content; align-content: start; }
-  .codedlg:not(.pastedlg) .dhead, .codedlg:not(.pastedlg) .dnote, .codedlg:not(.pastedlg) .dfoot { grid-column: 1 / -1; }
-  .codedlg:not(.pastedlg) .dfoot { grid-row: 4; }
-  .codedlg:not(.pastedlg) .dtabs { display: none; }
-  #paneModel { grid-column: 1; grid-row: 3; margin-right: 8px; }
-  #paneCode, #paneCode[hidden] { display: flex !important; grid-column: 2; grid-row: 3; margin-left: 8px; }
-  #paneCode #codeText { height: 100%; min-height: clamp(320px, 62vh, 620px); }
-}
-
-/* the code pane's own bar: Find / Replace on the left, Update 3D and Copy code on the right, above the code */
+/* the code pane's own bar: the link to the Ship Studio on the left, Copy code on the right, above the code */
 .codebar { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; flex-wrap: wrap; }
 .codebar .grow { flex: 1 1 auto; }
-.dbtn.ghost { background: none; color: var(--text); border: 1px solid var(--line2); padding: 6px 14px; }
+.dbtn.ghost { background: none; color: var(--text); border: 1px solid var(--line2); padding: 6px 14px; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
 .dbtn.ghost:hover { border-color: var(--dim); }
-.dbtn.ghost[aria-pressed=true] { border-color: var(--accent); color: var(--accent); }
-.findbar { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; padding: 8px; background: var(--bg); border: 1px solid var(--line2); flex-wrap: wrap; }
-.findbar[hidden] { display: none; }
-.findbar input[type=text] { flex: 1 1 90px; min-width: 0; background: var(--panel); color: var(--text); border: 1px solid var(--line2); font: inherit; font-size: 13px; padding: 5px 8px; }
-.findbar input[type=text]:focus { outline: none; border-color: var(--accent); }
-.findbar button { background: none; border: 1px solid var(--line2); color: var(--text); font: inherit; font-size: 12px; padding: 4px 10px; cursor: pointer; }
-.findbar button:hover { border-color: var(--dim); }
-.findbar .chk { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--dim); cursor: pointer; }
-#findCount { font-size: 12px; min-width: 64px; }
-@media (max-width: 640px) { .findbar button, .codebar .dbtn { min-height: 38px; } }
-
-/* the code with a copy behind it, so find results can be painted */
-.codewrap { position: relative; width: 100%; background: var(--bg); }
-#codeMirror { position: absolute; left: 0; top: 0; width: 100%; height: 100%; box-sizing: border-box; margin: 0; padding: 10px; border: 1px solid transparent; overflow: hidden; pointer-events: none;
-  font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre; color: transparent; }
-#codeMirror mark { background: rgba(255, 213, 79, .28); color: transparent; padding: 0; }
-#codeMirror mark.cur { background: rgba(255, 213, 79, .75); }
-.codewrap #codeText { position: relative; display: block; background: transparent; box-sizing: border-box; }
-@media (min-width: 1100px) { #paneCode .codewrap { flex: 1 1 auto; min-height: clamp(320px, 62vh, 620px); } #paneCode .codewrap #codeText { height: 100%; position: absolute; inset: 0; } }
+@media (max-width: 640px) { .codebar .dbtn { min-height: 38px; } }
 
 /* long columns (MCST, KEST): slimmer picture nodes */
 .node.card.slim .nimg { height: 27px; }

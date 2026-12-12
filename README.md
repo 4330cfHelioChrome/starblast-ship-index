@@ -83,6 +83,10 @@ Fork the repository, then in Settings → Pages set Source to **GitHub Actions**
 
 ## How the editor code works
 
+**Where the code comes from.** Ship code is read live, on click, from pmgl's [Starblast modding repository](https://github.com/pmgl/starblast-modding/tree/master/mods)
+(`mods/`, MIT): a set's own file (for example `useries.js`), then `vanilla.js`, which also holds Toscain and H-Mercury. Whatever that repository does not
+cover keeps the old source: the ship editor page for vanilla ships, or the mod's script in the Mods Archive for the other mods. Nothing is stored on this site.
+
 **Vanilla**: the ship editor page (`starblast.data.neuronality.com/shipeditor/`) contains the vanilla ships as minified
 JS objects. The page cuts out the ship's object, undoes the minifier (`!0`, `!1`, `arrayMult(...)`), reads it with JSON5
 and converts it with js2coffee, the same way the Ship Mod Export code converter does (`return model = ...`).

@@ -3,7 +3,7 @@
 // If the wiki cannot be read, or too little parses, the build fails so the last good deploy stays online.
 const fs = require('fs');
 const path = require('path');
-const { toShip, scriptShips, shipFromScript } = require('./parse');
+const { toShip, scriptShips, shipFromScript, weaponOf } = require('./parse');
 const { upgradeEdges, linkTargets } = require('./tree');
 
 const API = 'https://starblast.fandom.com/api.php';
@@ -259,7 +259,7 @@ async function markCode(sets) {
     if (van && vanilla.size) for (const sh of van.ships) sh.code = vanilla.has(squash(sh.name)) || vanilla.has(squash(sh.id));
     const archive = JSON.parse(await getText(ARCHIVE_URL)), cache = new Map();
     const names = async raw => {
-      if (!cache.has(raw)) { try { cache.set(raw, new Set(scriptShips(await getText(raw)).map(o => squash(o.name)))); } catch (e) { cache.set(raw, null); } }
+      if (!cache.has(raw)) { try { cache.set(raw, new Map(scriptShips(await getText(raw)).map(o => [squash(o.name), weaponOf(o)]))); } catch (e) { cache.set(raw, null); } }
       return cache.get(raw);
     };
     for (const st of sets) {
@@ -268,12 +268,15 @@ async function markCode(sets) {
       if (!mod) continue;
       const have = raw && await names(raw);
       if (raw && !have) continue;                              // script not readable now: leave the flag unset
-      for (const sh of st.ships) sh.code = !!(have && (have.has(squash(sh.name)) || have.has(squash(sh.id))));
+      for (const sh of st.ships) {
+        sh.code = !!(have && (have.has(squash(sh.name)) || have.has(squash(sh.id))));
+        const w = have && (have.get(squash(sh.name)) || have.get(squash(sh.id))); if (w && !sh.weapon) sh.weapon = w;
+      }
     }
     // pmgl's repository: a ship found there has code, whatever the old source said
     const pcache = new Map();
     const pnames = async f => {
-      if (!pcache.has(f)) { try { pcache.set(f, new Set(scriptShips(await getText(PMGL_BASE + f)).map(o => squash(o.name)))); } catch (e) { pcache.set(f, null); } }
+      if (!pcache.has(f)) { try { pcache.set(f, new Map(scriptShips(await getText(PMGL_BASE + f)).map(o => [squash(o.name), weaponOf(o)]))); } catch (e) { pcache.set(f, null); } }
       return pcache.get(f);
     };
     for (const st of sets) {
@@ -282,7 +285,8 @@ async function markCode(sets) {
       if (!lists.length) continue;
       for (const sh of st.ships) {
         const inP = lists.some(l => l.has(squash(sh.name)) || l.has(squash(sh.id)));
-        if (inP) sh.code = true; else if (sh.code === undefined) sh.code = false;
+        if (inP) { sh.code = true; const l = lists.find(x => x.has(squash(sh.name)) || x.has(squash(sh.id))), w = l.get(squash(sh.name)) || l.get(squash(sh.id)); if (w) sh.weapon = w; }
+        else if (sh.code === undefined) sh.code = false;
       }
     }
     const n = sets.reduce((a, st) => a + st.ships.filter(x => x.code === false).length, 0);

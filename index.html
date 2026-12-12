@@ -8,6 +8,7 @@
     <nav class="tabs" id="views" role="tablist" aria-label="View">
       <button role="tab" data-v="tree" aria-selected="true">Tree</button><button role="tab" data-v="table" aria-selected="false">Table</button>
     </nav>
+    <button type="button" class="pastebtn" id="pasteBtn" title="Paste ship editor code or a modding script to see the ship in 3D">Paste code</button>
     <button type="button" class="info" id="aboutBtn" aria-expanded="false" aria-controls="aboutBox" title="About this page" aria-label="About this page"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.5"/><path d="M8 7.2v4"/><circle cx="8" cy="4.7" r=".4" fill="currentColor"/></svg></button>
   </div>
   <div id="aboutBox" class="aboutbox" hidden>
@@ -36,6 +37,12 @@
     </a>
   </footer>
 </div>
+<dialog id="pasteDlg" class="codedlg pastedlg" aria-labelledby="pasteTitle">
+  <div class="dhead"><h2 id="pasteTitle">Paste code</h2><button type="button" class="dclose" id="pasteClose" aria-label="Close">×</button></div>
+  <p class="dnote">Paste ship editor code or a modding script (a mod with ship codes). The page works out which it is, shows the ship in 3D and lets it fire. The code is only read in your browser: nothing is uploaded or stored.</p>
+  <textarea id="pasteText" spellcheck="false" wrap="off" placeholder="return model = ..."></textarea>
+  <div class="dfoot"><span id="pasteStatus" class="dim" role="status"></span><select id="pasteShip" hidden aria-label="Ship in the script"></select><button type="button" id="pasteGo" class="dbtn">Show ship</button></div>
+</dialog>
 <dialog id="codeDlg" class="codedlg" aria-labelledby="codeTitle">
   <div class="dhead"><h2 id="codeTitle">Ship</h2><button type="button" class="info" id="codeInfoBtn" aria-expanded="false" aria-controls="codeNote" title="Where does this come from?" aria-label="Where does this come from?"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.5"/><path d="M8 7.2v4"/><circle cx="8" cy="4.7" r=".4" fill="currentColor"/></svg></button><button type="button" id="codeClose" class="dclose" aria-label="Close">×</button></div>
   <p class="dnote" id="codeNote" hidden></p>
@@ -144,7 +151,7 @@ function renderCompare() {
   box.innerHTML = `<div class="chips">${ships.map((s, i) => `<span class="chip"><i style="background:${PICK[i]}"></i>${pic(s, 'chipimg')}${esc(s.name)} <span class="dim">T${s.tier}${s.set === 'mcst' ? ' MCST' : ''}</span>${canCode(s) ? codeBtn(s) : ''}
       <button type="button" data-rm="${esc(id(s))}" aria-label="Remove ${esc(s.name)}">×</button></span>`).join('')}<button type="button" class="clear" id="clear">Clear</button></div>
     <div class="cmp">${COLS.map(([k, l]) => `<div class="row"><div class="lab">${l}</div><div class="bars">${ships.map((s, i) => { const [a, b] = s.stats[k];
-      return `<div class="bar2"><span class="fill" style="width:${(b / scale[k] * 100).toFixed(1)}%;background:${PICK[i]}"><span class="base" style="width:${b ? (a / b * 100).toFixed(1) : 0}%"></span></span><span class="num">${a === b ? b : `${a} → ${b}`}</span></div>`; }).join('')}</div></div>`).join('')}</div>`;
+      return `<div class="bar2"><span class="track"><span class="fill" style="width:${(b / scale[k] * 100).toFixed(2)}%;background:${PICK[i]}"><span class="base" style="width:${b ? (a / b * 100).toFixed(1) : 0}%"></span></span></span><span class="num">${a === b ? b : `${a} → ${b}`}</span></div>`; }).join('')}</div></div>`).join('')}</div>`;
 }
 // Update the checkboxes in place (keeps keyboard focus) instead of rebuilding the table.
 function syncPicks() {
@@ -224,6 +231,69 @@ async function modShip(setId, ship) {      // ship export code -> ship editor co
   const o = { ...found }; delete o.typespec;
   return { ship: o, code: 'return ' + js2coffee.build('model=' + JSON5.stringify(o)).code, mod, raw };
 }
+
+/* paste code: ship editor code or a modding script, read in the browser only */
+let pasted = [], pasteKind = '';
+function runEditorCode(js) {                 // the pasted editor code is run in a worker: no page, no storage, and it is stopped after 3 s
+  return new Promise((resolve, reject) => {
+    const src = `const arrayMult = (a, n) => a.map(x => x * n);
+      self.onmessage = e => { try { let r = new Function(e.data)(); if (r === undefined) r = new Function(e.data + '\\n;return typeof model !== "undefined" ? model : undefined')();
+        self.postMessage({ ok: true, ship: JSON.parse(JSON.stringify(r)) }); } catch (err) { self.postMessage({ ok: false, error: String(err && err.message || err) }); } };`;
+    const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' })), w = new Worker(url);
+    const done = () => { clearTimeout(t); w.terminate(); URL.revokeObjectURL(url); };
+    const t = setTimeout(() => { done(); reject(new Error('the code took too long to run')); }, 3000);
+    w.onmessage = e => { done(); e.data.ok ? resolve(e.data.ship) : reject(new Error(e.data.error)); };
+    w.onerror = e => { done(); reject(new Error(e.message || 'the code could not be run')); };
+    w.postMessage(js);
+  });
+}
+async function readPasted() {
+  const text = $('pasteText').value, d = ShipParse.detectCode(text);
+  if (d.kind === 'empty') throw new Error('Paste some code first.');
+  if (d.kind === 'json' || d.kind === 'mod') return { kind: d.kind, ships: d.ships, text };
+  if (d.kind === 'editor') {
+    await loadScript('vendor/coffeescript.js');
+    let js;
+    try { js = CoffeeScript.compile(text, { bare: true }); }
+    catch (e) { js = text; }                                   // not CoffeeScript: it may be plain JavaScript
+    const ship = await runEditorCode(js);
+    if (!ship || typeof ship !== 'object' || !(ship.bodies || ship.wings)) throw new Error('The code ran, but it did not give a ship (no bodies or wings).');
+    return { kind: 'editor', ships: [{ name: typeof ship.name === 'string' ? ship.name : 'Pasted ship', ship }], text };
+  }
+  if (d.kind === 'mod-noships') throw new Error('This looks like a modding script, but no ship codes were found in it.');
+  throw new Error('This is neither ship editor code nor a modding script.');
+}
+const KIND_LABEL = { json: 'a ship object (JSON)', mod: 'a modding script', editor: 'ship editor code' };
+async function showPasted(entry, kind, text) {
+  await Promise.all([loadScript('vendor/json5.min.js'), loadScript('vendor/js2coffee.js')]);
+  const ship = { ...entry.ship }; delete ship.typespec;
+  const code = kind === 'editor' ? text : 'return ' + js2coffee.build('model=' + JSON5.stringify(ship)).code;
+  $('codeTitle').textContent = entry.name;
+  $('codeNote').innerHTML = `Pasted by you and read in your browser only; it was recognised as <b>${KIND_LABEL[kind]}</b>.`; fold($('codeInfoBtn'), $('codeNote'), false);
+  $('codeText').value = code; $('codeCopy').disabled = false;
+  const m = ShipModel.build(ship);
+  $('codeStatus').textContent = m.vertices.length ? `${m.vertices.length} vertices · ${m.faces.length} faces · ${code.split('\n').length} lines of code` : code.split('\n').length + ' lines of code';
+  viewer.show(m); $('modelEmpty').hidden = m.faces.length > 0; setGuns(m);
+  $('pasteDlg').close(); if (!dlg.open) dlg.showModal(); pane('model');
+}
+$('pasteBtn').onclick = () => { $('pasteStatus').textContent = ''; $('pasteShip').hidden = true; $('pasteGo').textContent = 'Show ship'; pasted = []; $('pasteDlg').showModal(); $('pasteText').focus(); };
+$('pasteClose').onclick = () => $('pasteDlg').close();
+$('pasteText').oninput = () => { pasted = []; $('pasteShip').hidden = true; $('pasteGo').textContent = 'Show ship'; $('pasteStatus').textContent = ''; };
+$('pasteGo').onclick = async () => {
+  const st = $('pasteStatus'), go = $('pasteGo');
+  try {
+    if (!pasted.length) {
+      go.disabled = true; st.textContent = 'Reading…';
+      const r = await readPasted(); pasted = r.ships; pasteKind = r.kind; pasted.text = r.text;
+      st.textContent = `Recognised as ${KIND_LABEL[r.kind]}${pasted.length > 1 ? `: ${pasted.length} ships` : ''}.`;
+      if (pasted.length > 1) {                                  // a modding script holds several ships: pick one
+        $('pasteShip').innerHTML = pasted.map((x, i) => `<option value="${i}">${esc(x.name)}</option>`).join(''); $('pasteShip').hidden = false; go.textContent = 'Show selected ship'; return;
+      }
+    }
+    await showPasted(pasted[+$('pasteShip').value || 0], pasteKind, pasted.text);
+  } catch (e) { st.textContent = e.message; pasted = []; }
+  finally { go.disabled = false; }
+};
 
 /* (i) buttons: long explanations stay closed until asked for */
 function fold(btn, box, open) {

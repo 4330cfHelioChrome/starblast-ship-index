@@ -40,7 +40,9 @@ test('chart groups list one row boundary more than textures and stay inside the 
   assert.match(T.CHART_URL, /^https:\/\/static\.wikia\.nocookie\.net\//);
 });
 
-test('texture n.9 is the dark variant of n', () => {
-  const { tile, isDark } = require('../textures');
-  assert.equal(tile(3.9).dark, true); assert.equal(tile(3.9).t, 3); assert.equal(tile(3).dark, false); assert.equal(tile(15.1).dark, false); assert.ok(isDark(10.9) && !isDark(10));
+test('a decimal part slides the window over the sheet', () => {
+  const { tile } = require('../textures');
+  assert.equal(tile(3).frac, 0); assert.equal(tile(3.9).t, 3); assert.ok(Math.abs(tile(3.9).frac - .9) < 1e-9); assert.ok(Math.abs(tile(10.24).frac - .24) < 1e-9);
+  assert.equal(tile(15.1).t, 15); assert.equal(tile(15).t, 13);                    // exactly 15 is shown as 13; 15.1 is the real 15
+  assert.equal(tile(3.9).tint, tile(4).tint); assert.equal(tile(10.1).tint, tile(10).tint);
 });

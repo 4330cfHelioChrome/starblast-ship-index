@@ -364,14 +364,15 @@ const viewer = (() => {
       // dozens of bullets with almost no spread (Octopus, U-Marksman, ...) are drawn one by one: they leave within a few frames of each other and the
       // later ones are slowed by the recoil of the earlier ones. At first they lie on top of each other (one round blob with a huge highlight, because the
       // light adds up), then they come apart into a line.
-      const agg = g.number >= 8 && !(g.spread > 2), lf = 1, zf = agg ? zf0 * 1.5 : zf0;
+      const agg = (g.number >= 8 && !(g.spread > 2)) || (g.number >= 2 && g.spread > 0 && g.spread <= 2), lf = 1,   // a burst of bullets: many at once, or several in a very narrow fan (U-Bruiser: 4 within 2 degrees)
+         zf = agg && g.number >= 8 ? zf0 * 1.5 : zf0;
       const lagMax = agg ? Math.min(.85, .05 + (g.recoil || 0) / 60) : 0;   // how far the last bullet falls behind the first, as a share of the distance flown: set by the recoil (10 -> 22%, 20 -> 38%, 50 -> 85%)
       for (let k = Math.floor(tt / T); k * T > tt - LIFE && out.length < 2400; k--) {
         const fan = g.number > 1 && g.spread > 2;                    // several shots only fan out when the gun has a spread; otherwise they fly on top of each other (Howler's centre gun: one shot)
         const units = fan ? Math.min(g.number, 36) : agg ? Math.min(g.number, 48) : 1;
         for (let j = 0; j < units; j++) {
-          const id = k * 31 + gi * 7 + j, sp = g.speed[0] + (g.speed[1] - g.speed[0]) * hash(k * 31 + (agg ? 0 : j)), v = Math.pow(sp / 150, .6) * SPEEDK * sl * Math.max(1, reach * 2.2 / 3.4);   // very fast shots (400, 700) are eased so they stay in view for a while
-          const a = Math.PI / 180 * ((hash(id + .5) - .5) * 2 * g.error + (fan ? j - (g.number - 1) / 2 : 0) * (fan ? g.spread / (g.number - 1) : 0)), c = Math.cos(a), sn = Math.sin(a);
+          const id = k * 31 + gi * 7 + j, sp = g.speed[0] + (g.speed[1] - g.speed[0]) * hash(k * 31 + j), v = Math.pow(sp / 150, .6) * SPEEDK * sl * Math.max(1, reach * 2.2 / 3.4);   // very fast shots (400, 700) are eased so they stay in view for a while
+          const a = Math.PI / 180 * ((hash(id + .5) - .5) * 2 * g.error + (fan || agg ? j - (units - 1) / 2 : 0) * ((fan || agg) && g.spread ? g.spread / Math.max(1, units - 1) : 0)), c = Math.cos(a), sn = Math.sin(a);
           const dx = g.d[0] * c - g.d[1] * sn, dy = g.d[0] * sn + g.d[1] * c, age = tt - k * T;
           if (age < 0 || age > LIFE) continue;
           const body = LEN * lf * (zf < 1 ? Math.pow(zf, 4) : 1 + (zf - 1) * .3) * sl;   // weak guns (zf below 1) get a clearly shorter body
@@ -380,7 +381,7 @@ const viewer = (() => {
           const lag = agg ? lagMax * j / Math.max(1, units - 1) : 0;                          // and is slowed more
           const run = v * ag * (1 - lag) + v * .033, tail = run, head = run + body;   // constant speed, as in the recording of the real game (no slowing down); the shot is already one frame ahead of the gun when it first shows
           // every shot is gone at the same moment (LIFE); a slow one starts fading early and fades gently (a long, even fade), a fast one holds on and then fades away quickly
-          const fs = LIFE * (.3 + .3 * Math.max(0, Math.min(1, Math.log2(sp / 100) / 2.5))), fade = (age > fs ? (LIFE - age) / (LIFE - fs) : 1) * (agg ? Math.min(1, 3.2 / Math.sqrt(units)) : 1);   // the whole body starts in front of the gun, so it is never half inside the hull
+          const fs = LIFE * (.3 + .3 * Math.max(0, Math.min(1, Math.log2(sp / 100) / 2.5))), fade = (age > fs ? (LIFE - age) / (LIFE - fs) : 1) * (agg ? Math.min(1, 1.5 / Math.sqrt(units)) : 1);   // the whole body starts in front of the gun, so it is never half inside the hull
           for (const off of [0]) {
             const ox = -dy * off * WID * zf * 1.6 * sl, oy = dx * off * WID * zf * 1.6 * sl;
             const A = scene([g.p[0] + dx * head + ox, g.p[1] + dy * head + oy, g.p[2]]), B = scene([g.p[0] + dx * tail + ox, g.p[1] + dy * tail + oy, g.p[2]]);
@@ -455,8 +456,8 @@ const viewer = (() => {
         float er = pow(pow(ex, 2.5) + pow(abs(p.y), 2.5), 1.0 / 2.5), body = 1.0 - smoothstep(0.88, 1.0, er), tube = 1.0 - 0.35 * smoothstep(0.2, 1.0, abs(p.y));
         float rear = smoothstep(bl, -bl, p.x);                                       // 0 at the front, 1 at the rear
         // as in the recording of the real game the head is a pale ship-colour pill with only a small, soft brightening inside, not a big white core
-        float e = length(vec2((p.x + 0.2 * bl) / 1.0, p.y / 0.9));
-        float core = (1.0 - smoothstep(0.3, 0.9, e)) * 0.5, bloom = pow(1.0 - smoothstep(0.0, 3.0, e), 2.2) * 0.75;   // the highlight glows: a wide soft bloom round the bright spot
+        float e = length(vec2((p.x + 0.2 * bl) / 1.5, p.y / 1.3));
+        float core = (1.0 - smoothstep(0.3, 0.9, e)) * 0.5, bloom = pow(1.0 - smoothstep(0.0, 3.6, e), 2.2) * 0.75;   // the highlight glows: a wide soft bloom round the bright spot
         // the bigger the shot, the more of its rear is white-hot (recording of the real game, big twin shots: pale front, white rear 40%, soft change between)
         float hot = smoothstep(1.8, 3.2, vS), white = smoothstep(0.4, 0.85, rear) * hot;
         vec3 c = (mix(uCol, vec3(1.0), 0.25 + 0.3 * hot) * (0.65 + 0.3 * tube) * (0.9 + 0.2 * rear) * body * (1.0 - 0.5 * white) + vec3(1.0) * white * body * 0.75 + vec3(1.0) * core * (0.6 + 0.6 * hot) + mix(uCol, vec3(1.0), 0.3) * bloom) * 1.0;

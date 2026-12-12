@@ -117,6 +117,7 @@ or its storage, stopped after 3 seconds). The ship is then shown in 3D and can f
 changes its format, the dialog says so instead of showing wrong code. Code and 3D are not available for KEST and the other Pastebin mods (Pastebin does not allow reading it from another site; their stats are listed), Battle Royale and SRC (no
 script file linked). Not covered at all: Private Dueling (3 MB, mostly copies of other mods' ships), Flintlock, Tag Mode and Team Fights (only utility ships),
 Team Deathmatch (copies vanilla ships) and Alien Defence (its repository could not be read).
+In the code view, **Ctrl+F** opens find and replace (Enter / Shift+Enter for the next / previous match, Replace, Replace all, Esc to close); the matches are highlighted and the 3D model follows every replacement. The **Find / Replace**, **Update 3D** and **Copy code** buttons sit in a bar above the code.
 
 ## Limits
 

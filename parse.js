@@ -156,5 +156,20 @@ function shipFromScript(o, setId, link) {
 }
 
 
-return { scriptShips, shipFromScript, num, range, plain, parseInfobox, toShip, STATS };
+// What did the user paste? 'json' (a ship object), 'mod' (a modding script holding ship codes), 'editor' (ship editor code: CoffeeScript or
+// JavaScript assigning `model`; it has to be run to get the ship, which the page does in a worker), or 'unknown'/'empty'.
+function detectCode(text) {
+  const t = String(text == null ? '' : text).trim();
+  if (!t) return { kind: 'empty', ships: [] };
+  if (t[0] === '{') {
+    try { const o = JSON.parse(t); if (o && typeof o === 'object' && (o.bodies || o.wings)) return { kind: 'json', ships: [{ name: typeof o.name === 'string' ? o.name : 'Pasted ship', ship: o }] }; } catch (e) { /* not plain JSON */ }
+  }
+  const ships = scriptShips(t);
+  if (ships.length) return { kind: 'mod', ships: ships.map(o => ({ name: o.name.replace(/_/g, ' '), ship: o })) };
+  if (/^[ \t]*(?:return[ \t]+)?(?:var[ \t]+|let[ \t]+|const[ \t]+)?model[ \t]*=(?!=)/m.test(t)) return { kind: 'editor', ships: [] };
+  if (/\b(?:this\.options|game\.modding|modding\.commands|ship_codes)\b/.test(t)) return { kind: 'mod-noships', ships: [] };
+  return { kind: 'unknown', ships: [] };
+}
+
+return { scriptShips, shipFromScript, detectCode, num, range, plain, parseInfobox, toShip, STATS };
 });

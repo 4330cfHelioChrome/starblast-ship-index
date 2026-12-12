@@ -12,7 +12,7 @@ const ship = {
   lasers: [{ x: 0, y: -50, z: 0 }],
 };
 
-test('a centred body is built once, and its size follows the data', () => {
+test('a centered body is built once, and its size follows the data', () => {
   const m = build({ bodies: ship.bodies });
   assert.equal(m.vertices.length, 3 * 8);
   assert.equal(m.faces.length, 2 * 8 * 2);
@@ -102,7 +102,7 @@ test('body lasers become mirrored guns that fire forward', () => {
   assert.equal(Math.round(m.guns[1].p[1] * 100) / 100, -.3);
 });
 
-test('a body angle turns its gun: angle 180 fires backwards, from the rear side of the body', () => {
+test('a body angle turns its gun: angle 180 fires backward, from the rear side of the body', () => {
   const m = build({ bodies: { g: { offset: { x: 110, y: 0, z: 0 }, position: { x: [0, 0], y: [-25, 25], z: [0, 0] }, width: [0, 5], height: [0, 5],
     angle: 180, laser: { rate: 3, speed: [200, 200], damage: [20, 20] } } } });
   assert.equal(m.guns.length, 2);
@@ -120,10 +120,10 @@ test('side guns turn as in the game: angle -60 on the right side fires out to th
   assert.ok(h.guns[0].p[1] < 0 && h.guns[0].d[1] < 0);            // game: x -1.25 with angle 10: left of the ship, firing outwards
 });
 
-test('several shots per gun: laser.angle is the fan, centred on the body direction', () => {
+test('several shots per gun: laser.angle is the fan, centered on the body direction', () => {
   const m = build({ bodies: { g: { offset: { x: 0, y: 0, z: 0 }, position: { x: [0, 0], y: [-3, 5], z: [0, 0] }, width: [0, 5], height: [0, 5],
     laser: { rate: 1, speed: [170, 190], damage: [20, 25], number: 3, angle: 240 } } } });
   assert.equal(m.guns.length, 1);
   assert.equal(m.guns[0].spread, 240); assert.equal(m.guns[0].number, 3);
-  assert.deepEqual(m.guns[0].d, [-1, 0, 0]);                    // the fan is centred on straight ahead
+  assert.deepEqual(m.guns[0].d, [-1, 0, 0]);                    // the fan is centered on straight ahead
 });

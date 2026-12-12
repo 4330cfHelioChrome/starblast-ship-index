@@ -346,3 +346,18 @@ body.has-fab { padding-bottom: 96px; }
 .codewrap #codeText { position: relative; display: block; background: transparent; box-sizing: border-box; color: transparent; caret-color: transparent; }
 .codewrap #codeText::selection { background: rgba(80, 140, 255, .35); }
 .tk-k { color: #9cdcfe; } .tk-n { color: #b5cea8; } .tk-s { color: #ce9178; } .tk-w { color: #569cd6; } .tk-c { color: #6a9955; font-style: italic; } .tk-b { color: #d4b86a; }
+
+/* ---------- devices: phones, tablets, laptops, big screens ---------- */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+.wrap { padding-left: max(var(--pad-x, 32px), env(safe-area-inset-left)); padding-right: max(var(--pad-x, 32px), env(safe-area-inset-right)); padding-bottom: max(60px, calc(env(safe-area-inset-bottom) + 24px)); }
+@media (max-width: 999px) { :root { --pad-x: 16px; } }
+@media (max-width: 640px) { :root { --pad-x: 14px; } .mast { gap: 8px; } }
+@media (pointer: coarse) {
+  .tabs button, .opts button, .dbtn, .sitelink, .more-select, .set-select, .vbtns button, .selview, .selcmp, .selclear, .codebtn, .info, input[type=search] { min-height: 40px; }
+  .node { min-height: 44px; }
+  input[type=search] { font-size: 16px; }
+  .swatches button { min-width: 36px; min-height: 36px; }
+}
+@media (max-height: 520px) and (orientation: landscape) { .codedlg { max-height: calc(100dvh - 12px); } .mast h1 { font-size: 15px; } .wrap { padding-top: 12px; } }
+@media (min-width: 1900px) { .wrap { max-width: 2200px; margin-left: auto; margin-right: auto; } }
+dialog:focus, dialog *:focus:not(:focus-visible) { outline: none; }

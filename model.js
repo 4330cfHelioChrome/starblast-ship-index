@@ -1,7 +1,7 @@
 // Ship model geometry for the 3D preview, ported from how the Starblast ship editor builds a ship from its data
 // (bodies, wings, scale). Units are the editor's (the data's numbers times 0.01). A vertex is [L, F, A]:
 //   L along the ship (negative = front), F sideways, A up. Faces keep the editor's triangles, with the texture number
-//   of the section they belong to, so the viewer can colour panels. Textures themselves are game art and not used.
+//   of the section they belong to, so the viewer can color panels. Textures themselves are game art and not used.
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.ShipModel = factory();
@@ -137,7 +137,7 @@
   }
 
   // Booster flames: each body with `propeller: true` gets six flat quads crossing round the length axis behind its rearmost
-  // section, as in the editor (mirrored when the body is off centre). Flame size follows the body's width and height there.
+  // section, as in the editor (mirrored when the body is off center). Flame size follows the body's width and height there.
   function addFlames(m, e) {
     const py = list(e.position && e.position.y), px = list(e.position && e.position.x), W = list(e.width), H = list(e.height);
     const n = Math.min(py.length, W.length, H.length, px.length);
@@ -168,7 +168,7 @@
     for (const q of m.flames) for (const p of q) { p[0] *= sc; p[1] *= sc; p[2] *= sc; }
     m.guns = [];
     // cannons: the top-level `lasers` list (script mods) or, as in the editor's own ships, the `laser` of a body, placed at its first
-    // section, mirrored when the body sits off centre. Model axes are (editor y, editor x, editor z); the nose points to -x.
+    // section, mirrored when the body sits off center. Model axes are (editor y, editor x, editor z); the nose points to -x.
     const gun = (x, y, z, l, side) => {
       const sp = list(l.speed), dm = list(l.damage), ang = Math.PI / 180 * num(l.angle);
       m.lasers.push([.01 * y * sc, .01 * x * sc, .01 * z * sc]);
@@ -177,7 +177,7 @@
         number: Math.max(1, Math.min(100, num(l.number, 1))), spread: num(l.spread), recoil: num(l.recoil), error: num(l.error, 0), type: num(l.type, 1) });
     };
     for (const l of list(ship.lasers)) gun(num(l.x), num(l.y), num(l.z), l, 1);   // (compiled lasers: `angle` is the direction, `spread` the fan)
-    // a body's own `angle` turns it about its offset, so its gun points that way (Odyssey's side guns with angle 180 fire backwards);
+    // a body's own `angle` turns it about its offset, so its gun points that way (Odyssey's side guns with angle 180 fire backward);
     // the mirrored twin turns the opposite way
     for (const key in (ship.bodies || {})) {
       const b = ship.bodies[key]; if (!b || !b.laser) continue;
@@ -186,7 +186,7 @@
       for (const side of num(off.x) !== 0 ? [1, -1] : [1]) {
         const ba = -side * Math.PI / 180 * num(b.angle), lx = side * x0, ly = y0;
         const bx = side * num(off.x) + lx * Math.cos(ba) - ly * Math.sin(ba), by = num(off.y) + lx * Math.sin(ba) + ly * Math.cos(ba);
-        // the editor's `laser.angle` is the direction when there is one shot, and the whole fan (centred on the body's direction) when there are several
+        // the editor's `laser.angle` is the direction when there is one shot, and the whole fan (centered on the body's direction) when there are several
         const fan = num(b.laser.number, 1) > 1;
         gun(bx, by, z, Object.assign({}, b.laser, { angle: num(b.angle) + (fan ? 0 : num(b.laser.angle)), spread: fan ? num(b.laser.angle) : 0 }), side);
       }

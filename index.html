@@ -196,7 +196,7 @@ async function editorCode(name) {
   const ship = JSON5.parse(plain);
   delete ship.typespec;
   // same conversion as the Ship Mod Export code converter: the ship as CoffeeScript, starting with "return"
-  return { ship, code: 'return ' + js2coffee.build('model=' + JSON5.stringify(ship)).code };
+  return { ship, code: ShipParse.compactCoffee('return ' + js2coffee.build('model=' + JSON5.stringify(ship)).code) };
 }
 // Sets that have a script in the Starblast Mods Archive (bhpsngum.github.io/starblast/mods/): the archive entry name for each.
 const archiveOf = setId => ((data && data.sets.find(x => x.id === setId)) || {}).archive;   // each set names its Mods Archive entry
@@ -229,7 +229,7 @@ async function modShip(setId, ship) {      // ship export code -> ship editor co
   if (!found) return null;
   await Promise.all([loadScript('vendor/json5.min.js'), loadScript('vendor/js2coffee.js')]);
   const o = { ...found }; delete o.typespec;
-  return { ship: o, code: 'return ' + js2coffee.build('model=' + JSON5.stringify(o)).code, mod, raw };
+  return { ship: o, code: ShipParse.compactCoffee('return ' + js2coffee.build('model=' + JSON5.stringify(o)).code), mod, raw };
 }
 
 /* paste code: ship editor code or a modding script, read in the browser only */
@@ -267,7 +267,7 @@ const KIND_LABEL = { json: 'a ship object (JSON)', mod: 'a modding script', edit
 async function showPasted(entry, kind, text) {
   await Promise.all([loadScript('vendor/json5.min.js'), loadScript('vendor/js2coffee.js')]);
   const ship = { ...entry.ship }; delete ship.typespec;
-  const code = kind === 'editor' ? text : 'return ' + js2coffee.build('model=' + JSON5.stringify(ship)).code;
+  const code = kind === 'editor' ? text : ShipParse.compactCoffee('return ' + js2coffee.build('model=' + JSON5.stringify(ship)).code);
   $('codeTitle').textContent = entry.name;
   $('codeNote').innerHTML = `Pasted by you and read in your browser only; it was recognized as <b>${KIND_LABEL[kind]}</b>.`; fold($('codeInfoBtn'), $('codeNote'), false);
   $('codeText').value = code; $('codeCopy').disabled = false;

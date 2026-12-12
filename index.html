@@ -11,7 +11,7 @@
     <button type="button" class="info" id="aboutBtn" aria-expanded="false" aria-controls="aboutBox" title="About this page" aria-label="About this page"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.5"/><path d="M8 7.2v4"/><circle cx="8" cy="4.7" r=".4" fill="currentColor"/></svg></button>
   </div>
   <div id="aboutBox" class="aboutbox" hidden>
-    <p><b>Tree:</b> hover a ship to trace its upgrade paths. <b>Table:</b> sort by any column. The <b>&lt;/&gt;</b> button opens a ship's 3D model and its ship editor code.</p>
+    <p><b>Tree:</b> hover a ship to trace its upgrade paths. <b>Table:</b> sort by any column. <b>Damage</b> is one volley of all cannons, <b>DPS</b> is damage × shots per second (base → fully upgraded), both read from the ship script at build time. The <b>&lt;/&gt;</b> button opens a ship's 3D model and its ship editor code.</p>
     <p>Stats are shown as base → fully upgraded. They come from the <a href="https://starblast.fandom.com" target="_blank" rel="noopener">Starblast Wiki</a> (community-edited, CC BY-SA) or, for many mods, from the mod's script in the <a href="https://bhpsngum.github.io/starblast/mods/" target="_blank" rel="noopener">Starblast Mods Archive</a>. Upgrade paths come from the wiki's ship tables. All of it can differ from the game or be incomplete.</p>
     <p id="treeHint"></p>
     <p>Ship models and code are read live from their original sources when you open them, and belong to their authors.</p>
@@ -71,7 +71,7 @@
 <script>
 const $ = id => document.getElementById(id);
 const COLS = [['shield', 'Shield'], ['shieldRegen', 'Shield regen'], ['energy', 'Energy'], ['energyRegen', 'Energy regen'],
-  ['turning', 'Turning'], ['acceleration', 'Accel'], ['speed', 'Speed'], ['mass', 'Mass']];
+  ['turning', 'Turning'], ['acceleration', 'Accel'], ['speed', 'Speed'], ['mass', 'Mass'], ['damage', 'Damage'], ['dps', 'DPS']];
 const PICK = ['var(--c-america)', 'var(--c-asia)', 'var(--c-europe)', 'var(--c-violet)'];
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 let data = null, set = 'vanilla', cls = '', view = 'tree', tier = 0, query = '', key = 'tier', dir = 1, chosen = [];
@@ -86,7 +86,10 @@ const pic = (s, cls_) => s.img ? `<img class="${cls_}" src="${esc(data.imageHost
 const curSet = () => data.sets.find(s => s.id === set) || data.sets[0];
 const cur = () => curSet().ships;
 const id = s => s.set + ':' + s.id;
-const val = (s, k) => k === 'name' ? s.name : k === 'tier' ? s.tier : s.stats[k][1];
+const val = (s, k) => k === 'name' ? s.name : k === 'tier' ? s.tier : s.stats[k][1] ?? -1;
+// damage and DPS come from the ship's cannons (read from its script at build time); ships without a script have none
+const fmtPair = (a, b) => b == null ? '–' : a === b ? b : `${a}→${b}`;
+function addWeapons() { for (const st of data.sets) for (const s of st.ships) { const w = s.weapon; s.stats.damage = w ? w.damage : [null, null]; s.stats.dps = w ? w.dps : [null, null]; } }
 
 function renderBar() {
   // mods in the game's rotation now come first (data.sets[i].live, from build time); the sort is stable, so the old order holds within each group
@@ -121,7 +124,7 @@ function renderTable() {
   const list = all.filter(s => (!tier || s.tier === tier) && (!query || (s.name + ' ' + (s.designer || '')).toLowerCase().includes(query)))
     .sort((a, b) => { const x = val(a, key), y = val(b, key); return ((x > y) - (x < y)) * dir || a.tier - b.tier || a.name.localeCompare(b.name); });
   const best = {};
-  for (const [k] of COLS) best[k] = Math.max(...list.map(s => s.stats[k][1]));
+  for (const [k] of COLS) best[k] = Math.max(...list.map(s => s.stats[k][1] ?? -1));
   const arrow = k => k === key ? (dir > 0 ? ' ▲' : ' ▼') : '';
   const th = (k, label, cls = '') => `<th scope="col" data-k="${k}" class="${cls} ${k === key ? 'on' : ''}" aria-sort="${k === key ? (dir > 0 ? 'ascending' : 'descending') : 'none'}">${label}${arrow(k)}</th>`;
   const code = list.some(canCode);
@@ -131,7 +134,7 @@ function renderTable() {
     return `<tr class="${on ? 'sel' : ''}"><td class="c-pick"><input type="checkbox" data-id="${esc(id(s))}" ${on ? 'checked' : ''} ${full ? 'disabled' : ''} aria-label="Compare ${esc(s.name)}"></td>
       <td class="c-name"><span class="who">${pic(s, 'thumb') || '<span class="thumb ph"></span>'}<span class="nm"><a href="${esc(s.link)}" target="_blank" rel="noopener" title="Open on the wiki">${esc(s.name)}</a>${s.designer ? ` <span class="dim">by ${esc(s.designer)}</span>` : ''}</span></span></td>
       <td class="r dim">${s.tier || '–'}</td>
-      ${COLS.map(([k]) => { const [a, b] = s.stats[k]; return `<td class="r ${b === best[k] ? 'top' : ''}">${a === b ? b : `<span class="dim">${a} →</span> ${b}`}</td>`; }).join('')}
+      ${COLS.map(([k]) => { const [a, b] = s.stats[k]; return b == null ? '<td class="r dim">–</td>' : `<td class="r ${b === best[k] ? 'top' : ''}">${a === b ? b : `<span class="dim">${a} →</span> ${b}`}</td>`; }).join('')}
       ${code ? `<td class="c-code">${canCode(s) ? codeBtn(s, on) : ''}</td>` : ''}</tr>`;
   }).join('') : `<tr><td colspan="${COLS.length + 4}" class="empty">No ships match.</td></tr>`;
 }
@@ -147,11 +150,11 @@ function renderCompare() {
   box.hidden = ships.length === 0;
   if (!ships.length) return;
   const scale = {};
-  for (const [k] of COLS) scale[k] = Math.max(...ships.map(s => s.stats[k][1]), 1);   // bars are relative to the ships being compared
+  for (const [k] of COLS) scale[k] = Math.max(...ships.map(s => s.stats[k][1] ?? 0), 1);   // bars are relative to the ships being compared
   box.innerHTML = `<div class="chips">${ships.map((s, i) => `<span class="chip"><i style="background:${PICK[i]}"></i>${pic(s, 'chipimg')}${esc(s.name)} <span class="dim">T${s.tier}${s.set === 'mcst' ? ' MCST' : ''}</span>${canCode(s) ? codeBtn(s) : ''}
       <button type="button" data-rm="${esc(id(s))}" aria-label="Remove ${esc(s.name)}">×</button></span>`).join('')}<button type="button" class="clear" id="clear">Clear</button></div>
     <div class="cmp">${COLS.map(([k, l]) => `<div class="row"><div class="lab">${l}</div><div class="bars">${ships.map((s, i) => { const [a, b] = s.stats[k];
-      return `<div class="bar2"><span class="track"><span class="fill" style="width:${(b / scale[k] * 100).toFixed(2)}%;background:${PICK[i]}"><span class="base" style="width:${b ? (a / b * 100).toFixed(1) : 0}%"></span></span></span><span class="num">${a === b ? b : `${a} → ${b}`}</span></div>`; }).join('')}</div></div>`).join('')}</div>`;
+      return `<div class="bar2"><span class="track"><span class="fill" style="width:${(b / scale[k] * 100).toFixed(2)}%;background:${PICK[i]}"><span class="base" style="width:${b ? (a / b * 100).toFixed(1) : 0}%"></span></span></span><span class="num">${b == null ? '–' : a === b ? b : `${a} → ${b}`}</span></div>`; }).join('')}</div></div>`).join('')}</div>`;
 }
 // Update the checkboxes in place (keeps keyboard focus) instead of rebuilding the table.
 function syncPicks() {
@@ -741,7 +744,7 @@ function layoutTree(ships) {
   return { byId, edges, kids, pars, at, tiers, W, H };
 }
 let lay = null;
-const stat = (s, k) => { const [a, b] = s.stats[k]; return a === b ? b : `${a}→${b}`; };
+const stat = (s, k) => { const [a, b] = s.stats[k]; return fmtPair(a, b); };
 function renderTree() {
   const inSet = cur().filter(s => !curSet().classes.length || (s.cls || []).includes(cls));
   // ships with no known upgrade path in either direction would float around alone: they stay in the table only
@@ -845,7 +848,7 @@ $('compare').onclick = e => { const r = e.target.closest('[data-rm]'); if (r) ch
   else if (e.target.id === 'clear') chosen = []; else return; syncPicks(); syncTree(); renderCompare(); };
 
 (async () => {
-  try { data = await (await fetch('ships.json?_=' + Date.now())).json(); }
+  try { data = await (await fetch('ships.json?_=' + Date.now())).json(); addWeapons(); }
   catch (e) { $('meta').textContent = 'failed to load data'; return; }
   if (!data.sets.some(s => s.id === set)) set = data.sets[0].id;
   if (!(curSet().classes || []).includes(cls)) cls = (curSet().classes || [])[0] || '';

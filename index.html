@@ -399,11 +399,11 @@ async function applyEdit() {
     const r = await readPasted(text); if (seq !== applySeq) return;
     const entry = r.ships[0], ship = { ...entry.ship }; delete ship.typespec;
     const m = ShipModel.build(ship);
-    $('codeTitle').textContent = entry.name; viewer.show(m); $('modelEmpty').hidden = m.faces.length > 0; setGuns(m);
+    $('codeTitle').textContent = entry.name; viewer.show(m, true); $('modelEmpty').hidden = m.faces.length > 0; setGuns(m, true);
     st.textContent = m.vertices.length ? `Updated: ${m.vertices.length} vertices · ${m.faces.length} faces · ${text.split('\n').length} lines of code` : text.split('\n').length + ' lines of code';
   } catch (e) { if (seq === applySeq) st.textContent = 'Not applied: ' + e.message; }
 }
-$('codeText').addEventListener('input', () => { if ($('codeText').readOnly) return; clearTimeout(applyTimer); $('codeStatus').textContent = 'Editing…'; applyTimer = setTimeout(applyEdit, 900); });
+$('codeText').addEventListener('input', () => { if ($('codeText').readOnly) return; clearTimeout(applyTimer); $('codeStatus').textContent = 'Editing…'; applyTimer = setTimeout(applyEdit, 300); });
 $('codeApply').onclick = applyEdit;
 $('pasteBtn').onclick = () => { $('pasteStatus').textContent = ''; $('pasteShip').hidden = true; $('pasteGo').textContent = 'Show ship'; pasted = []; $('pasteDlg').showModal(); $('pasteText').focus(); };
 $('pasteClose').onclick = () => $('pasteDlg').close();
@@ -819,13 +819,13 @@ const viewer = (() => {
   $('swatches').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setHue(+b.dataset.h); });
   try { const h = parseInt(localStorage.getItem('ship-index:hue'), 10); if (Number.isFinite(h)) setHue(h, false); else setHue(hue, false); } catch (e) { setHue(hue, false); }
   const fire = on => { firing = on; redraw(); };
-  return { show(m) { load(m); zoom = 1; view('iso'); }, view, redraw, fire, webgl: !!gl };
+  return { show(m, keep = false) { load(m); if (keep) redraw(); else { zoom = 1; view('iso'); } }, view, redraw, fire, isFiring: () => firing, webgl: !!gl };   // keep: an edit of the code keeps the angle, the zoom and Fire
 })();
 document.querySelectorAll('.vbtns button[data-view]').forEach(b => b.onclick = () => viewer.view(b.dataset.view));
 // the Fire button: only for ships whose cannons are known; the cannon figures are shown beside it
-function setGuns(m) {
-  const g = (m && m.guns) || [], b = $('fireBtn'), info = $('gunInfo');
-  b.hidden = !g.length; b.setAttribute('aria-pressed', 'false'); viewer.fire(false);
+function setGuns(m, keep = false) {
+  const g = (m && m.guns) || [], b = $('fireBtn'), info = $('gunInfo'), on = keep && g.length > 0 && viewer.isFiring();   // keep: Fire stays on if it was on and the ship still has guns
+  b.hidden = !g.length; b.setAttribute('aria-pressed', String(on)); viewer.fire(on);
   info.hidden = !g.length; if (!g.length) return;
   const r = (a, f = x => x) => { const lo = Math.min(...a), hi = Math.max(...a); return lo === hi ? String(f(lo)) : f(lo) + '–' + f(hi); };
   info.textContent = `${g.length} cannon${g.length > 1 ? 's' : ''} · damage ${r(g.flatMap(x => x.damage))} · ${r(g.map(x => x.rate))} shots/s · speed ${r(g.flatMap(x => x.speed))}` +
@@ -882,7 +882,7 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-code
 /* ---- tree view: tiers as columns, upgrade paths as curves ---- */
 let NW = 150, NH = 30;                 // node size; nodes get a picture when the tree is small enough
 const GX = 44, GY = 10, PAD = 16, HEAD = 30;
-let withPics = true;
+let withPics = true, slim = false;
 function layoutTree(ships) {
   const byId = new Map(ships.map(s => [s.id, s]));
   const kids = new Map(), pars = new Map(), edges = [];
@@ -918,7 +918,7 @@ function renderTree() {
   NW = Math.max(112, Math.min(158, Math.floor((room - PAD * 2 - (n - 1) * GX) / n)));
   // the tallest column decides: trees with long columns (MCST) stay compact, without pictures
   const colMax = Math.max(...Object.values(ships.reduce((m, x) => (m[x.tier] = (m[x.tier] || 0) + 1, m), {})));
-  withPics = colMax <= 14 || innerWidth < 640; NH = withPics ? 62 : 30;   // phones always get pictures (the tree scrolls)
+  withPics = true; slim = colMax > 14; NH = slim ? 50 : 62;   // every tree has pictures; long columns (MCST, KEST) get slimmer nodes, and the tree scrolls
   lay = layoutTree(ships);
   const { at, edges, W, H, tiers, byId } = lay;
   const tierX = t => PAD + tiers.indexOf(t) * (NW + GX);
@@ -928,7 +928,7 @@ function renderTree() {
     ${tiers.map(t => `<div class="tlabel" style="left:${tierX(t)}px;width:${NW}px">Tier ${t}</div>`).join('')}
     <svg width="${W}" height="${H}" aria-hidden="true">${edges.map(e => `<path d="${path(e)}" data-a="${esc(e[0])}" data-b="${esc(e[1])}"/>`).join('')}</svg>
     ${ships.map(s => { const p = at.get(s.id);
-      return `<button type="button" class="node ${withPics ? 'card' : ''} " data-id="${esc(s.id)}" style="left:${p.x}px;top:${p.y}px;width:${NW}px;height:${NH}px"
+      return `<button type="button" class="node ${withPics ? 'card' : ''}${slim ? ' slim' : ''} " data-id="${esc(s.id)}" style="left:${p.x}px;top:${p.y}px;width:${NW}px;height:${NH}px"
         aria-label="${esc(s.name)}, tier ${s.tier}">${withPics ? (pic(s, 'nimg') || '<span class="nimg ph"></span>') : ''}<span class="nn">${esc(s.name)}</span></button>`; }).join('')}
   </div>`;
   const left = inSet.length - ships.length;

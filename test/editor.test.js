@@ -67,3 +67,17 @@ test('suggest offers the keys that fit the place and skips the ones already ther
   assert.equal(E.suggest('return model =\n  name: "sp', 22), null);
   assert.equal(E.suggest('return model =\n  ', 17), null);                              // empty word, not forced
 });
+
+test('brackets and quotes close themselves, step over the closing one, and go away together', () => {
+  const ap = (t, ed) => t.slice(0, ed.start) + ed.insert + t.slice(ed.end);
+  assert.equal(ap('a: ', E.pairEdit('a: ', 3, 3, '[')), 'a: []');
+  assert.equal(E.pairEdit('a: ', 3, 3, '[').selStart, 4);
+  assert.equal(ap('x', E.pairEdit('x', 0, 1, '(')), '(x)');
+  const skip = E.pairEdit('[]', 1, 1, ']'); assert.ok(skip.skip && skip.selStart === 2 && skip.insert === '');
+  assert.equal(E.pairEdit("don", 3, 3, "'"), null);                                   // an apostrophe in a word
+  assert.equal(ap('name: ', E.pairEdit('name: ', 6, 6, "'")), "name: ''");
+  assert.equal(E.pairEdit('ab', 0, 0, '['), null);                                    // in front of a word
+  assert.equal(E.pairEdit('x', 1, 1, 'z'), null);
+  const bs = E.backspacePair('a[]', 2, 2); assert.equal(ap('a[]', bs), 'a');
+  assert.equal(E.backspacePair('a[b]', 2, 2), null);
+});

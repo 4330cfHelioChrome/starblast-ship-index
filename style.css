@@ -375,3 +375,7 @@ body.has-fab { padding-bottom: 96px; }
 #codeMirror mark.cur { background: rgba(255, 213, 79, .75); }
 .codewrap #codeText { position: relative; display: block; background: transparent; box-sizing: border-box; }
 @media (min-width: 1100px) { #paneCode .codewrap { flex: 1 1 auto; min-height: clamp(320px, 62vh, 620px); } #paneCode .codewrap #codeText { height: 100%; position: absolute; inset: 0; } }
+
+/* long columns (MCST, KEST): slimmer picture nodes */
+.node.card.slim .nimg { height: 27px; }
+.node.card.slim .nn { line-height: 21px; font-size: 12px; }

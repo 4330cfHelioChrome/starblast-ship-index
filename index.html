@@ -1,7 +1,7 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><title>Starblast Ship Index</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="icon" href="images/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css"><script src="model.js"></script><script src="parse.js"></script><script src="textures.js"></script></head><body>
+<link rel="stylesheet" href="style.css"><script src="model.js"></script><script src="parse.js"></script><script src="textures.js"></script><script src="editor.js"></script></head><body>
 <div class="wrap">
   <header class="mast"><h1><svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 5 26 25 16 20.5 6 25z" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/></svg>Starblast Ship Index</h1><span class="mastr"><a class="sitelink" href="https://4330cfheliochrome.github.io/starblast-sector-index/" title="Which sectors are open right now: the Starblast Sector Index">Sector Index <span aria-hidden="true">↗</span></a><a class="sitelink" href="https://4330cfheliochrome.github.io/starblast-ship-studio/" title="Edit ship code with a live 3D preview: the Starblast Ship Studio">Ship Studio <span aria-hidden="true">↗</span></a><span class="sync" id="meta"></span></span></header>
   <div class="tabrow">
@@ -62,7 +62,7 @@
       <span class="grow"></span>
       <button type="button" id="codeCopy" class="dbtn ghost">Copy code</button>
     </div>
-    <textarea id="codeText" readonly spellcheck="false" wrap="off"></textarea>
+    <div class="codewrap"><pre id="codeColor" aria-hidden="true"></pre><textarea id="codeText" readonly spellcheck="false" wrap="off" aria-label="Ship editor code"></textarea></div>
   </div>
   <div class="dfoot"><span id="codeStatus" class="dim"></span></div>
 </dialog>
@@ -671,11 +671,14 @@ function pane(name) {
 }
 document.querySelectorAll('.dtabs button').forEach(b => b.onclick = () => pane(b.dataset.pane));
 
+// the code is coloured like in an editor: a coloured copy sits under the (transparent) read-only text, and scrolls with it
+const paintCode = () => { const t = $('codeText'), c = $('codeColor'); c.innerHTML = ShipEditor.highlight(t.value) + '\n'; c.scrollTop = t.scrollTop; c.scrollLeft = t.scrollLeft; };
+$('codeText').addEventListener('scroll', () => { const t = $('codeText'), c = $('codeColor'); c.scrollTop = t.scrollTop; c.scrollLeft = t.scrollLeft; });
 async function openCode(setId, shipId) {
   const s = data.sets.flatMap(x => x.ships).find(x => x.set === setId && x.id === shipId); if (!s) return;
   $('codeTitle').textContent = s.name;
   $('codeNote').textContent = 'Loading from the original source…'; fold($('codeInfoBtn'), $('codeNote'), false);
-  $('codeText').value = ''; $('codeStatus').textContent = 'Loading…'; $('codeCopy').disabled = true;
+  $('codeText').value = ''; paintCode(); $('codeStatus').textContent = 'Loading…'; $('codeCopy').disabled = true;
   viewer.show(null); $('modelEmpty').hidden = true; setGuns(null);
   if (!dlg.open) dlg.showModal();
   pane('model');
@@ -695,7 +698,7 @@ async function openCode(setId, shipId) {
     }
     if (!r) { $('codeNote').textContent = ''; $('codeStatus').textContent = 'This ship was not found in ' + (setId === 'vanilla' ? 'the editor\'s ship list.' : 'the mod\'s script.'); return; }
     $('codeNote').innerHTML = src + ' ' + how + '';
-    $('codeText').value = r.code; $('codeCopy').disabled = false;
+    $('codeText').value = r.code; paintCode(); $('codeCopy').disabled = false;
     const m = ShipModel.build(r.ship);
     $('codeStatus').textContent = m.vertices.length ? `${m.vertices.length} vertices · ${m.faces.length} faces · ${r.code.split('\n').length} lines of code` : r.code.split('\n').length + ' lines of code';
     viewer.show(m); $('modelEmpty').hidden = m.faces.length > 0;

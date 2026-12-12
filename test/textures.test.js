@@ -39,3 +39,8 @@ test('chart groups list one row boundary more than textures and stay inside the 
   }
   assert.match(T.CHART_URL, /^https:\/\/static\.wikia\.nocookie\.net\//);
 });
+
+test('texture n.9 is the dark variant of n', () => {
+  const { tile, isDark } = require('../textures');
+  assert.equal(tile(3.9).dark, true); assert.equal(tile(3.9).t, 3); assert.equal(tile(3).dark, false); assert.equal(tile(15.1).dark, false); assert.ok(isDark(10.9) && !isDark(10));
+});

@@ -81,3 +81,17 @@ test('brackets and quotes close themselves, step over the closing one, and go aw
   const bs = E.backspacePair('a[]', 2, 2); assert.equal(ap('a[]', bs), 'a');
   assert.equal(E.backspacePair('a[b]', 2, 2), null);
 });
+
+test('blockRange finds the lines of a part in the code', () => {
+  const code = 'return model =\n  name: "X"\n  bodies:\n    main:\n      width: [1, 2]\n      laser:\n        rate: 2\n    other:\n      width: [3]\n  wings:\n    main:\n      length: [5]\n';
+  assert.deepEqual(E.blockRange(code, 'bodies.main'), { from: 3, to: 6 });
+  assert.deepEqual(E.blockRange(code, 'bodies.other'), { from: 7, to: 8 });
+  assert.deepEqual(E.blockRange(code, 'wings.main'), { from: 10, to: 11 });
+  assert.equal(E.blockRange(code, 'tori.main'), null); assert.equal(E.blockRange(code, 'bodies.none'), null);
+});
+
+test('blockRange also reads a lone child written on the key line', () => {
+  const code = 'return model =\n  name: "X"\n  wings: main:\n    length: [5]\n    width: [1]\n  tori:\n    a:\n      radius: 3\n';
+  assert.deepEqual(E.blockRange(code, 'wings.main'), { from: 2, to: 4 });
+  assert.deepEqual(E.blockRange(code, 'tori.a'), { from: 6, to: 7 });
+});

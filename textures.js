@@ -15,10 +15,14 @@
     const t = raw === 15 ? 13 : Math.floor(raw);
     return t === 31 ? 63 : (t >= 0 && t < 64 ? t : 0);
   }
-  // n.9 (3.9 on the Aries) is the darker variant of texture n: `dark` is set, and the viewer paints it much blacker than n itself
-  const isDark = raw => { const f = raw - Math.floor(raw); return Math.abs(f - .9) < .05; };
-  const DARK = .28;
-  const tile = raw => { const t = canon(raw); return { t, col: t % COLS, row: Math.floor(t / COLS), tint: TINTED.has(t) ? 1 : 0, dark: isDark(raw) }; };
+  // A texture number with a decimal part (3.9 on the Aries, 10.24 on the Xenon...) is not a different texture: the ship editor reads the sheet at
+  // `number * 1/8` across, so the decimal part slides the window sideways over the sheet. 3.9 shows (almost) texture 4, 10.5 the right half of 10 next to
+  // the left half of 11. `frac` is that slide (0 to 0.99), in tiles; the tint follows whichever tile fills most of the window.
+  const tile = raw => {
+    const t = canon(raw), frac = Math.max(0, Math.min(.999, raw - Math.floor(raw))), col = t % COLS, row = Math.floor(t / COLS);
+    const near = frac < .5 ? t : row * COLS + (col + 1) % COLS;
+    return { t, col, row, frac, tint: TINTED.has(near) ? 1 : 0 };
+  };
 
   const rgb = (r, g, b) => `rgb(${r},${g},${b})`;
   function rng(seed) { let x = seed; return () => (x = (x * 1664525 + 1013904223) >>> 0) / 4294967296; }
@@ -133,5 +137,5 @@
     });
     return n;
   }
-  return { isDark, DARK, atlas, tile, canon, TW, TH, COLS, ROWS, TINTED, CHART, CHART_URL, fromChart };
+  return { atlas, tile, canon, TW, TH, COLS, ROWS, TINTED, CHART, CHART_URL, fromChart };
 });

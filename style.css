@@ -338,3 +338,11 @@ body.has-fab { padding-bottom: 96px; }
 /* long columns (MCST, KEST): slimmer picture nodes */
 .node.card.slim .nimg { height: 27px; }
 .node.card.slim .nn { line-height: 21px; font-size: 12px; }
+
+/* code colours (close to VS Code Dark+): a coloured copy behind the read-only text */
+.codewrap { position: relative; width: 100%; background: var(--bg); }
+#codeColor { position: absolute; left: 0; top: 0; width: 100%; height: 100%; box-sizing: border-box; margin: 0; padding: 10px; border: 1px solid transparent; overflow: hidden; pointer-events: none;
+  font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre; color: var(--text); }
+.codewrap #codeText { position: relative; display: block; background: transparent; box-sizing: border-box; color: transparent; caret-color: transparent; }
+.codewrap #codeText::selection { background: rgba(80, 140, 255, .35); }
+.tk-k { color: #9cdcfe; } .tk-n { color: #b5cea8; } .tk-s { color: #ce9178; } .tk-w { color: #569cd6; } .tk-c { color: #6a9955; font-style: italic; } .tk-b { color: #d4b86a; }

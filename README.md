@@ -39,6 +39,7 @@ A static site on GitHub Pages. No server to run.
   panels are textured from the editor's texture chart (grays, window panels, light strips, rainbow...), cut live out of the picture on the Starblast wiki (nothing is copied into this site; drawn look-alikes are used if the picture cannot be read). A color control (eight swatches, a slider whose track
   shows the color range, and a degree readout; keyboard friendly, with large touch targets on phones and the last color remembered)
   changes the ship color that the color-based textures and the flames follow.
+- **Look: material and laser** (below the 3D view): the ship in one of the materials of the Elite Commander Pass (Zinc, Alloy, Carbon, Titanium, Gold) and the shots of **Fire** in one of its laser styles (Single, Double, Digital, Lightning). Both are previews made from pictures and recordings of the game, made like in the [Ship Studio](https://4330cfheliochrome.github.io/starblast-ship-studio/), and are remembered. The shots follow the Studio too: the laser picture is laid over the shot and over each trailing piece, the pieces grow longer as they fly out, and a few shots in a narrow fan (the U-Bruiser) leave as one clump.
 - Stats are shown as base → fully upgraded (shield, shield regen, energy, energy regen, turning, acceleration,
   speed; mass is fixed).
 - Select up to four ships (click them in the tree, or tick them in the table) and compare them side by side. The

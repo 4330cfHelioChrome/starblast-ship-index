@@ -1,7 +1,11 @@
 name: Deploy to GitHub Pages
+# The site has two builds: the released one (branch main, at the address of the site) and the preview (branch dev, at /preview/). The workflow starts when the tests of
+# either branch have passed (workflow_run: it then runs from main, which is the branch GitHub Pages accepts), builds both and deploys them together.
 on:
-  push:
-    branches: [main]
+  workflow_run:
+    workflows: [Tests]
+    types: [completed]
+    branches: [main, dev]
   schedule:
     - cron: '23 4 * * 1'   # weekly: ship data changes rarely
   workflow_dispatch:
@@ -14,14 +18,31 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
       - uses: actions/setup-node@v4
         with:
           node-version: 20
       - run: node --test
       - run: node build.js
+      - uses: actions/checkout@v4                  # the preview: the dev branch, when it exists
+        id: dev
+        continue-on-error: true
+        with:
+          ref: dev
+          path: preview-src
+      - name: Build the preview
+        if: steps.dev.outcome == 'success'
+        run: |
+          cd preview-src
+          node --test
+          node build.js
+          sed -i 's#<head>#<head><meta name="robots" content="noindex">#; s#<body>#<body><div style="position:fixed;left:0;right:0;bottom:0;z-index:99999;padding:3px 10px;background:\#e3c34a;color:\#0e1014;font:600 12px/1.4 system-ui,sans-serif;text-align:center">PREVIEW: the dev branch, not the released Ship Index</div>#' dist/index.html
+          cp -r dist ../dist/preview
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

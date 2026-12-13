@@ -53,6 +53,10 @@
     <div class="cvwrap"><canvas id="modelCv" aria-label="3D preview of the ship; drag to rotate, scroll or pinch to zoom" tabindex="0"></canvas><p id="modelEmpty" class="cvempty" hidden>No 3D data for this ship</p></div>
     <div class="vbar"><span class="dim">Drag to rotate · scroll or pinch to zoom</span>
       <span class="vbtns"><button type="button" data-view="top">Top</button><button type="button" data-view="side">Side</button><button type="button" data-view="front">Front</button><button type="button" data-view="iso">3D</button><button type="button" id="fireBtn" aria-pressed="false" hidden>Fire</button></span></div>
+    <div class="lookbar" role="group" aria-label="Look">
+      <label>Material <select id="matSel" title="Ship material, as with the Elite Commander Pass (a preview only)"><option value="zinc" selected>Zinc</option><option value="alloy">Alloy</option><option value="carbon">Carbon</option><option value="titanium">Titanium</option><option value="gold">Gold</option></select></label>
+      <label>Laser <select id="laserSel" title="Laser style, as with the Elite Commander Pass (a preview only; press Fire to see it)"><option value="single" selected>Single</option><option value="double">Double</option><option value="digital">Digital</option><option value="lightning">Lightning</option></select></label>
+    </div>
     <p class="dim gunnote" id="gunInfo" hidden></p>
     <div class="huebox" role="group" aria-labelledby="hueLbl">
       <span class="huelbl" id="hueLbl">Ship color</span>
@@ -326,6 +330,55 @@ const viewer = (() => {
     if (reach > radius * 1.6) radius = Math.min(reach * .8, radius * 6);
   }
 
+  // Ship materials of the Elite Commander Pass (preview only: the ship's code does not hold one). Each has a ramp of five colours for the grey of the hull (for grey
+  // 0, .25, .5, .75, 1; also the grey inside the textures that follow the ship colour), a shine (strength, sharpness, colour: it lights every surface, the ship colour too) and
+  // the colour of the cockpit glass. The ship colour itself and the coloured textures keep their look. Zinc is the standard: matte, with a light steel-blue cockpit. Zinc is the standard look. These are approximations made from pictures of the game.
+  // bump: how deep the panel lines look (raised and sunken edges), spec: strength of the shine, shine: its sharpness (a big number is a small, hard highlight, a small one a wide, soft one), lighten: how much the ship colour is mixed with white.
+  // Set from a recording of the game: Zinc is matte; Alloy has wide bright white reflections; Carbon is nearly matte and black, but its ship colour is paler;
+  // Titanium is dark with small, hard white highlights; Gold has wide, strong yellow bands and turns red parts orange and yellow.
+  const MATERIALS = {
+    zinc: { ramp: null, spec: .04, shine: 8, specCol: [1, 1, 1], glass: [.17, .23, .3] },                                         // matte, a light steel-blue cockpit
+    alloy: { ramp: [[.07, .07, .08], [.2, .21, .23], [.45, .48, .52], [.78, .81, .86], [1, 1, 1]], spec: .85, shine: 14, bump: 1.6, specCol: [.96, .98, 1], glass: [.17, .21, .27] },
+    carbon: { ramp: [[.012, .012, .015], [.03, .03, .035], [.055, .055, .06], [.09, .09, .1], [.14, .14, .15]], spec: .2, shine: 14, bump: 1.8, hue: 0, specCol: [.92, .94, 1], glass: [.13, .14, .16], lighten: .36 },
+    titanium: { ramp: [[.04, .04, .045], [.12, .12, .13], [.25, .25, .27], [.5, .5, .52], [.8, .8, .82]], spec: 1.3, shine: 60, bump: 1.4, specCol: [.98, .98, 1], glass: [.15, .17, .21], lighten: .1 },
+    gold: { ramp: [[.15, .1, .05], [.26, .18, .08], [.44, .29, .11], [.62, .4, .14], [.9, .72, .22]], spec: 1.25, shine: 16, bump: 1.5, specCol: [1, .82, .24], glass: [.11, .1, .08] },
+  };
+  let material = 'zinc';
+  // Laser styles of the Elite Commander Pass: the picture is laid over the body of every shot and over each of its trailing pieces. Drawn here (new drawings that look like
+  // the game's laser pictures): red = how much of the picture is there, green = how white it is; the shader colours the rest with the ship colour.
+  const LASERS = ['single', 'double', 'digital', 'lightning']; let laser = 'single', laserTex = null;
+  function makeLaserTex() {
+    const cv = document.createElement('canvas'); cv.width = 512; cv.height = 256; const g = cv.getContext('2d');
+    g.fillStyle = '#000'; g.fillRect(0, 0, 512, 256);
+    const rr = (x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
+    const hgrad = (x0, x1, stops) => { const gr = g.createLinearGradient(x0, 0, x1, 0); stops.forEach(([p, v]) => gr.addColorStop(p, `rgb(255,${v},0)`)); return gr; };
+    const draw = (n, fn) => { g.save(); g.translate((n % 2) * 256, (n >> 1) * 128); g.beginPath(); g.rect(0, 0, 256, 128); g.clip(); fn(); g.restore(); };
+    draw(0, () => {                                              // single: a rounded pill, white in the middle, ship colour at the rim
+      g.filter = 'blur(3px)'; g.fillStyle = 'rgb(90,0,0)'; rr(14, 22, 228, 84, 36); g.fill(); g.filter = 'none';
+      const gr = g.createRadialGradient(120, 64, 4, 128, 64, 120); gr.addColorStop(0, 'rgb(255,255,0)'); gr.addColorStop(.5, 'rgb(255,150,0)'); gr.addColorStop(1, 'rgb(255,95,0)');
+      g.fillStyle = gr; rr(22, 28, 212, 72, 32); g.fill();
+    });
+    draw(1, () => {                                              // double: the single pill cut in two by a thin dark line along its middle
+      g.filter = 'blur(3px)'; g.fillStyle = 'rgb(80,0,0)'; rr(14, 8, 228, 112, 44); g.fill(); g.filter = 'none';
+      g.fillStyle = hgrad(22, 234, [[0, 90], [.3, 200], [.5, 255], [.7, 200], [1, 90]]); rr(22, 14, 212, 100, 40); g.fill();
+      g.filter = 'blur(1px)'; g.fillStyle = '#000'; g.fillRect(10, 51, 236, 26); g.filter = 'none';
+    });
+    draw(2, () => {                                              // digital: four upright bars, the outer two more of the ship colour
+      [[41, 70], [89, 190], [137, 230], [185, 80]].forEach(([x, v], k) => { g.fillStyle = k === 1 || k === 2 ? hgrad(x, x + 30, [[0, 255], [1, v]]) : `rgb(255,${v},0)`; rr(x, 21, 30, 86, 2); g.fill(); });   // four separate bars with gaps between them, as one picture
+    });
+    draw(3, () => {                                              // lightning: a jagged bolt with a thin spike on each side
+      const P = [[19, 14.5], [26, 14], [27, 12], [30, 8], [31, 7], [34, 13], [39, 7], [43, 13], [48, 8], [53, 13], [58, 14.5], [53, 15.5], [50, 22], [47, 17], [44, 21], [41, 16], [37, 22], [34, 16], [30, 21], [28, 19], [27, 16], [24, 15.5]];
+      const gr = g.createRadialGradient(128, 66, 6, 128, 66, 100); gr.addColorStop(0, 'rgb(255,255,0)'); gr.addColorStop(.6, 'rgb(255,170,0)'); gr.addColorStop(1, 'rgb(255,110,0)');
+      g.fillStyle = gr; g.beginPath(); P.forEach(([c, r], k) => { const x = (c - 38.5) * 6.1 + 128, y = (r - 14.5) * 6.6 + 64; k ? g.lineTo(x, y) : g.moveTo(x, y); }); g.closePath(); g.fill();
+    });
+    const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cv);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return t;
+  }
+  const locCache = new Map();                                  // getUniformLocation is slow: ask once per program and name
+  const loc = (pr, name) => { let m = locCache.get(pr); if (!m) locCache.set(pr, m = {}); return name in m ? m[name] : (m[name] = gl.getUniformLocation(pr, name)); };
+
   /* shots: the ship's cannons fire forever at their own rate and speed. Stateless: the shot number k of a gun left at k * period,
      so the picture at time t follows from t alone (speed and sideways error are hashed from k). */
   let firing = false;
@@ -356,9 +409,9 @@ const viewer = (() => {
           const dx = g.d[0] * c - g.d[1] * sn, dy = g.d[0] * sn + g.d[1] * c, age = tt - k * T;
           if (age < 0 || age > LIFE) continue;
           const body = LEN * lf * (zf < 1 ? Math.pow(zf, 4) : 1 + (zf - 1) * .3) * sl;   // weak guns (zf below 1) get a clearly shorter body
-          const delay = agg ? j / units * .08 : 0, ag = age - delay;                         // each bullet leaves a moment after the one before
+          const clump = g.number < 8 && g.spread > 0, delay = agg && !clump ? j / units * .08 : 0, ag = age - delay;                 // a few shots in a narrow fan (U-Bruiser) leave together as one clump; dozens (U-Pulsar) come out one after the other                         // each bullet leaves a moment after the one before
           if (ag < 0) continue;
-          const lag = agg ? lagMax * j / Math.max(1, units - 1) : 0;                          // and is slowed more
+          const lag = agg && !clump ? lagMax * j / Math.max(1, units - 1) : 0;                          // and is slowed more
           const run = v * ag * (1 - lag) + v * .033, tail = run, head = run + body;   // constant speed, as in the recording of the real game (no slowing down); the shot is already one frame ahead of the gun when it first shows
           // every shot is gone at the same moment (LIFE); a slow one starts fading early and fades gently (a long, even fade), a fast one holds on and then fades away quickly
           const fs = LIFE * (.3 + .3 * Math.max(0, Math.min(1, Math.log2(sp / 100) / 2.5))), fade = (age > fs ? (LIFE - age) / (LIFE - fs) : 1) * (agg ? Math.min(1, 1.5 / Math.sqrt(units)) : 1);   // the whole body starts in front of the gun, so it is never half inside the hull
@@ -401,14 +454,40 @@ const viewer = (() => {
       void main() { vec3 p = uRot * aPos; vNor = uRot * aNor; vUv = aUv; vTile = aTile;
         gl_Position = vec4(p.x * uScale.x, p.y * uScale.y, -p.z * uDepth, 1.0); }`,
       `precision mediump float; varying vec3 vNor; varying vec2 vUv; varying vec3 vTile; uniform vec3 uLight; uniform sampler2D uTex; uniform vec3 uShip;
+      uniform float uMatOn, uSpec, uShine, uShipMix, uBump, uHue; uniform vec3 uM0, uM1, uM2, uM3, uM4, uSpecCol, uGlass;      // a ship material: a colour ramp for the grey of the hull, a shine, the colour of the cockpit glass
+      float tileH(vec4 t, vec2 loc) { loc = clamp(loc, vec2(0.004, 0.008), vec2(0.996, 0.992)); vec3 c = texture2D(uTex, vec2(mod(t.x + t.w + loc.x, 8.0), t.y + loc.y) / 8.0).rgb; return t.z > 0.5 ? min(c.g, c.b) : dot(c, vec3(0.299, 0.587, 0.114)); }
+      float barH(float y) { return max(1.0 - smoothstep(0.008, 0.022, abs(y - 0.22)), 1.0 - smoothstep(0.008, 0.022, abs(y - 0.62))); }
+      vec3 ramp(float g) { g = clamp(g, 0.0, 1.0); return g < 0.25 ? mix(uM0, uM1, g * 4.0) : g < 0.5 ? mix(uM1, uM2, (g - 0.25) * 4.0) : g < 0.75 ? mix(uM2, uM3, (g - 0.5) * 4.0) : mix(uM3, uM4, (g - 0.75) * 4.0); }
       void main() {
         vec2 local = vec2(fract(vUv.x), clamp(vUv.y, 0.0, 1.0));
         local = clamp(local, vec2(0.004, 0.008), vec2(0.996, 0.992));
         float tn = step(2.0, vTile.z), fr = vTile.z - 4.0 * tn;                          // tint flag and the decimal part of the texture number (slides the window)
         vec3 col = texture2D(uTex, vec2(mod(vTile.x + fr + local.x, 8.0), vTile.y + local.y) / 8.0).rgb;
-        if (tn > 0.5) { float base = min(col.g, col.b); col = vec3(base) + uShip * max(col.r - base, 0.0); }
-        float lit = abs(dot(normalize(vNor), uLight));
-        gl_FragColor = vec4(col * (0.35 + 0.65 * lit), 1.0); }`);
+        float lum = dot(col, vec3(0.299, 0.587, 0.114)), glow = 0.0, isGlass = 0.0; vec3 shipC = mix(uShip, vec3(1.0), uShipMix);        // (a material can lighten the ship colour)
+        if (tn > 0.5) {
+          float base = min(col.g, col.b); glow = max(col.r - base, 0.0);
+          col = (uMatOn > 0.5 ? ramp(base) : vec3(base)) + shipC * glow;                           // the grey follows the material, the ship colour stays
+        } else if (uMatOn > 0.5 && vTile.y < 0.5 && floor(mod(vTile.x + fr + local.x, 8.0)) == 6.0) {
+          col = ramp(clamp(lum * 1.15, 0.0, 1.0)) * mix(vec3(1.0), clamp(col / max(lum, 0.02), 0.4, 1.6), uHue);   // texture 6 is a plain hull plate: it follows the material but keeps part of its own colour
+        } else if (col.b > col.r * 1.18 && col.b > col.g * 1.04 && lum < 0.5) {
+          col = uGlass * clamp(lum / 0.28, 0.55, 1.6);
+          isGlass = 1.0; float bars = barH(local.y);   // the cockpit frame: two thin pale cross bars between the upright struts
+          vec3 barC = uMatOn > 0.5 ? ramp(0.74) : vec3(0.74, 0.74, 0.76);                       // the bars are the pale grey of the texture's own struts, so the material changes them too
+          col = mix(col, barC, bars);
+        } else if (uMatOn > 0.5 && max(col.r, max(col.g, col.b)) - min(col.r, min(col.g, col.b)) < 0.1 * (max(col.r, max(col.g, col.b)) + 0.001)) {
+          col = ramp(lum);
+        }
+        vec3 nn = normalize(vNor);
+        if (uBump > 0.0) {                                                                      // depth: the light and dark lines of a panel become raised and sunken edges
+          vec4 tt = vec4(vTile.x, vTile.y, tn, fr); vec2 e = vec2(0.006, 0.024);
+          float hx = tileH(tt, local + vec2(e.x, 0.0)) - tileH(tt, local - vec2(e.x, 0.0)), hy = tileH(tt, local + vec2(0.0, e.y)) - tileH(tt, local - vec2(0.0, e.y));
+          hy += isGlass * (barH(local.y + e.y) - barH(local.y - e.y)) * 0.6;                       // the cross bars of the cockpit are raised too
+          nn = normalize(nn + uBump * (vec3(hx, -hy, 0.0)));
+        }
+        float lit = abs(dot(nn, uLight));
+        float sp = pow(abs(dot(nn, normalize(uLight + vec3(0.0, 0.0, 1.0)))), uShine) * uSpec;              // the shine of the material (on every surface, the ship colour too)
+        vec3 c = col * (0.35 + 0.65 * lit) + uSpecCol * sp + shipC * glow * 0.5 * (1.0 - lit);             // lit dashes glow also on the shaded side
+        gl_FragColor = vec4(c, 1.0); }`);
     fprog = compile(`attribute vec3 aPos; attribute vec2 aUv; uniform mat3 uRot; uniform vec2 uScale; uniform float uDepth; varying vec2 vUv;
       void main() { vec3 p = uRot * aPos; vUv = aUv; gl_Position = vec4(p.x * uScale.x, p.y * uScale.y, -p.z * uDepth, 1.0); }`,
       `precision mediump float; varying vec2 vUv; uniform vec3 uFlame; uniform vec2 uFlick;
@@ -421,27 +500,15 @@ const viewer = (() => {
     // follows behind. The round halo is a separate quad (alpha sent negative) with no edge.
     bprog = compile(`attribute vec2 aClip; attribute vec2 aUv; attribute float aA; attribute float aZ; attribute float aG; attribute float aS; varying vec2 vUv; varying float vA; varying float vG; varying float vS;
       void main() { vUv = aUv; vA = aA; vG = aG; vS = aS; gl_Position = vec4(aClip, aZ, 1.0); }`,
-      `precision mediump float; varying vec2 vUv; varying float vA; varying float vG; varying float vS; uniform vec3 uCol;
+      `precision mediump float; varying vec2 vUv; varying float vA; varying float vG; varying float vS; uniform vec3 uCol; uniform sampler2D uShot; uniform vec2 uShotTile; uniform float uShotAsp, uShotY;   // uShotAsp: a picture that is one compact piece (Digital) keeps its own proportions instead of being stretched along the shot
+      vec3 laserTex(vec2 q) { q.y *= uShotY; if (abs(q.x) > 1.0 || abs(q.y) > 1.0) return vec3(0.0); vec2 t = uShotTile + (clamp(q, -0.99, 0.99) * 0.5 + 0.5) * 0.5; vec3 k = texture2D(uShot, t).rgb; return mix(uCol * 0.85, vec3(1.0), k.g) * k.r; }   // the laser picture: red = how much of it is there, green = how white it is, the rest takes the ship colour
       void main() {
         if (vA < 0.0) { float r = length(vUv); if (r > 1.0) discard; float a = 0.5 * smoothstep(1.0, 0.4, r) * -vA; gl_FragColor = vec4(uCol * a, a); return; }   // the halo: a fairly even, faint disc of the ship color with a soft edge, as in the recording
-        if (vG < 0.0) {                                                                   // a trailing fragment: a small rounded piece with a bright middle
-          float asp = -vG; vec2 f = abs(vUv) - vec2(asp - 0.8, 0.0); float sd = length(max(f, 0.0)) - 0.8;
-          float fb = 1.0 - smoothstep(-0.7, 0.45, sd), rm = length(vUv / vec2(asp, 1.0));   // soft edges: pieces are blurred
-          vec3 fc = uCol * fb * 0.9 + mix(uCol, vec3(1.0), 0.85) * (1.0 - smoothstep(0.0, 0.7, rm)) * fb + uCol * pow(1.0 - smoothstep(0.0, 2.6, length(vUv)), 2.0) * 0.45;
-          fc *= 1.3; gl_FragColor = vec4(fc * vA, clamp(max(fc.r, max(fc.g, fc.b)), 0.0, 1.0) * vA); return; }
-        float bl = vG; vec2 p = vUv;
-        // proportions taken from close-ups of the big shots in the wiki pictures (Aries, Odyssey, Pulse-Fighter, Scorpion): a flat, pale blue body about
-        // 3x as long as it is high, corners rounded to about a third of its height; a white oval core 1.4x the body's height and 1.6x as long, sitting
-        // at the rear third, with a bloom round it; the body shows behind and in front of the core
-        float ea = min(1.6, bl), ex = max(abs(p.x) - (bl - ea), 0.0) / ea;                      // the ends are stretched curves, but less curved than a true ellipse (a superellipse: flatter sides, tighter corners)
-        float er = pow(pow(ex, 2.5) + pow(abs(p.y), 2.5), 1.0 / 2.5), body = 1.0 - smoothstep(0.88, 1.0, er), tube = 1.0 - 0.35 * smoothstep(0.2, 1.0, abs(p.y));
-        float rear = smoothstep(bl, -bl, p.x);                                       // 0 at the front, 1 at the rear
-        // as in the recording of the real game the head is a pale ship-color pill with only a small, soft brightening inside, not a big white core
-        float e = length(vec2((p.x + 0.2 * bl) / 1.5, p.y / 1.3));
-        float core = (1.0 - smoothstep(0.3, 0.9, e)) * 0.5, bloom = pow(1.0 - smoothstep(0.0, 3.6, e), 2.2) * 0.75;   // the highlight glows: a wide soft bloom round the bright spot
-        // the bigger the shot, the more of its rear is white-hot (recording of the real game, big twin shots: pale front, white rear 40%, soft change between)
-        float hot = smoothstep(1.8, 3.2, vS), white = smoothstep(0.4, 0.85, rear) * hot;
-        vec3 c = (mix(uCol, vec3(1.0), 0.25 + 0.3 * hot) * (0.65 + 0.3 * tube) * (0.9 + 0.2 * rear) * body * (1.0 - 0.5 * white) + vec3(1.0) * white * body * 0.75 + vec3(1.0) * core * (0.6 + 0.6 * hot) + mix(uCol, vec3(1.0), 0.3) * bloom) * 1.0;
+        if (vG < 0.0) { vec3 fc = laserTex(vec2(vUv.x / (-vG * 1.1), vUv.y / 1.1)); gl_FragColor = vec4(fc * vA, clamp(max(fc.r, max(fc.g, fc.b)), 0.0, 1.0) * vA); return; }   // a trailing piece: the same laser picture, smaller
+        vec3 c = laserTex(vec2(vUv.x / ((uShotAsp > 0.0 ? uShotAsp : vG) * 1.1), vUv.y / 1.1));                          // the body: the laser picture laid over it
+        float bl = vG; vec2 p = vUv;                                                       // the highlight: a small bright spot near the rear with a soft bloom round it
+        float e = length(vec2((p.x + 0.2 * bl) / 1.5, p.y / 1.3)), hot = smoothstep(1.8, 3.2, vS);
+        c += vec3(1.0) * (1.0 - smoothstep(0.3, 0.9, e)) * (0.25 + 0.3 * hot) + mix(uCol, vec3(1.0), 0.3) * pow(1.0 - smoothstep(0.0, 3.6, e), 2.2) * 0.4;
         float a = clamp(max(c.r, max(c.g, c.b)), 0.0, 1.0) * vA; gl_FragColor = vec4(c * vA, a); }`);
   }
   let atlasTex = null;
@@ -503,6 +570,10 @@ const viewer = (() => {
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, atlasTex); gl.uniform1i(gl.getUniformLocation(prog, 'uTex'), 0);
     const ship = hsv(hue / 360, .7, 1).map(x => x / 255);
     gl.uniform3f(gl.getUniformLocation(prog, 'uShip'), ship[0], ship[1], ship[2]);
+    { const M = MATERIALS[material], P = M || MATERIALS.zinc;
+      gl.uniform1f(loc(prog, 'uMatOn'), M && M.ramp ? 1 : 0); gl.uniform1f(loc(prog, 'uSpec'), P.spec); gl.uniform1f(loc(prog, 'uShine'), P.shine); gl.uniform1f(loc(prog, 'uShipMix'), P.lighten || 0); gl.uniform1f(loc(prog, 'uHue'), P.hue === undefined ? .85 : P.hue); gl.uniform1f(loc(prog, 'uBump'), M && M.ramp ? (P.bump || 0) : 0);
+      gl.uniform3f(loc(prog, 'uSpecCol'), P.specCol[0], P.specCol[1], P.specCol[2]); gl.uniform3f(loc(prog, 'uGlass'), P.glass[0], P.glass[1], P.glass[2]);
+      for (let i = 0; i < 5; i++) { const c = P.ramp ? P.ramp[i] : [0, 0, 0]; gl.uniform3f(loc(prog, 'uM' + i), c[0], c[1], c[2]); } }
     for (const [name, b, n] of [['aPos', buf.pos, 3], ['aNor', buf.nor, 3], ['aUv', buf.uv, 2], ['aTile', buf.tile, 3]]) {
       const loc = gl.getAttribLocation(prog, name); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, n, gl.FLOAT, false, 0, 0);
     }
@@ -542,21 +613,24 @@ const viewer = (() => {
         const R = (l / 2 + hh) * 2.4 / hh;
         const solo = seed < 0;
         if (!solo) quad(-.3 * (l / 2 + hh), hh, -R, R, -R, R, -al, 0);   // the halo sits a little behind the head, so it covers the first pieces too                                      // halo (no edge)
-        quad(0, hh, -bl - 5, bl + 5, -5, 5, al, bl, 1, zf);                                 // body, core and bloom
+        quad(0, hh, -Math.max(bl, 2.1) * 1.1 - 4, Math.max(bl, 2.1) * 1.1 + 4, -5, 5, al, bl, 1, zf);                                 // body, core and bloom
         // trailing pieces, as in the recording of the real game: 4-5 small rounded pieces behind the head, each smaller and fainter than the one before.
         // Just after the shot leaves they touch the head (one continuous streak) and within ~0.13 s they come apart; the gaps keep growing slowly after that.
         // They stay the same size whatever the shot size.
-        const n = solo ? 0 : 4 + Math.floor(seed * 2), g = 1 - Math.exp(-life / .05) + .6 * life;
+        const n = solo ? 0 : (laser === 'single' ? 4 : 2) + Math.floor(seed * 2), g = 1 - Math.exp(-life / .05) + .6 * life;
         let used = l / 2 + hh * .3, gaps = 0;                                                  // where the pieces start: the rear end of the head
         for (let k = 0; k < n; k++) {
-          const sz = fh * (1 - .17 * k) * (.9 + .2 * hashf(seed * 31 + k * 5)), asp = 1.1 + .3 * hashf(seed * 17 + k);
+          const sz = fh * .8 * (1 - .17 * k) * (.9 + .2 * hashf(seed * 31 + k * 5)), asp = (laser === 'digital' ? 2 : 1.1 + .3 * hashf(seed * 17 + k)) * (1 + 4.2 * life);       // the pieces keep growing longer until they are gone (Digital starts with the proportions of its picture)
           gaps += fh * (.35 + .2 * k + .25 * hashf(seed * 53 + k * 3));
-          quad(-(used + sz * asp + g * gaps), sz, -asp - 1.6, asp + 1.6, -3.2, 3.2, al * Math.pow(.82, k), -asp, 1);
+          quad(-(used + sz * asp + g * gaps), sz, -Math.max(asp, 2.1) * 1.1, Math.max(asp, 2.1) * 1.1, -1.1, 1.1, al * Math.pow(.82, k), -asp, 1);
           used += 2 * sz * asp;
         }
       }
       gl.useProgram(bprog);
-      const sc3 = hsv(hue / 360, .6, 1).map(x => x / 255); gl.uniform3f(gl.getUniformLocation(bprog, 'uCol'), sc3[0], sc3[1], sc3[2]);
+      if (!laserTex) laserTex = makeLaserTex();
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, laserTex); gl.uniform1i(loc(bprog, 'uShot'), 1); gl.activeTexture(gl.TEXTURE0);
+      { const li = LASERS.indexOf(laser); gl.uniform2f(loc(bprog, 'uShotTile'), (li % 2) * .5, (li >> 1) * .5); gl.uniform1f(loc(bprog, 'uShotAsp'), laser === 'digital' ? 2 : 0); gl.uniform1f(loc(bprog, 'uShotY'), laser === 'double' ? .8 : 1); }
+      const sc3 = hsv(hue / 360, .6, 1).map(x => x / 255); gl.uniform3f(loc(bprog, 'uCol'), sc3[0], sc3[1], sc3[2]);
       gl.bindBuffer(gl.ARRAY_BUFFER, shotBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(V), gl.DYNAMIC_DRAW);
       const L = ['aClip', 'aUv', 'aA', 'aZ', 'aG', 'aS'].map(n => gl.getAttribLocation(bprog, n)), SZ = [2, 2, 1, 1, 1, 1];
       let off = 0; L.forEach((l, k) => { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, SZ[k], gl.FLOAT, false, 32, off); off += SZ[k] * 4; });
@@ -675,8 +749,14 @@ const viewer = (() => {
   $('hue').addEventListener('input', e => setHue(+e.target.value));
   $('swatches').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setHue(+b.dataset.h); });
   try { const h = parseInt(localStorage.getItem('ship-index:hue'), 10); if (Number.isFinite(h)) setHue(h, false); else setHue(hue, false); } catch (e) { setHue(hue, false); }
+
+  // Look: the material of the ship and the laser style (Elite Commander Pass), as in the Ship Studio; a preview only, remembered
+  try { const m = localStorage.getItem('ship-index:material'); if (m && m in MATERIALS) { material = m; const sel = $('matSel'); if (sel) sel.value = m; } } catch (e) {}
+  const matSel = $('matSel'); if (matSel) matSel.onchange = () => { material = matSel.value in MATERIALS ? matSel.value : 'zinc'; try { localStorage.setItem('ship-index:material', material); } catch (e) {} redraw(); };
+  try { const m = localStorage.getItem('ship-index:laser'); if (m && LASERS.includes(m)) { laser = m; const sel = $('laserSel'); if (sel) sel.value = m; } } catch (e) {}
+  const laserSel = $('laserSel'); if (laserSel) laserSel.onchange = () => { laser = LASERS.includes(laserSel.value) ? laserSel.value : 'single'; try { localStorage.setItem('ship-index:laser', laser); } catch (e) {} redraw(); };
   const fire = on => { firing = on; redraw(); };
-  return { show(m, keep = false) { load(m); if (keep) redraw(); else { zoom = 1; view('iso'); } }, view, redraw, fire, isFiring: () => firing, webgl: !!gl };   // keep: an edit of the code keeps the angle, the zoom and Fire
+  return { setMaterial(m) { if (m in MATERIALS) { material = m; redraw(); } }, getMaterial: () => material, setLaser(m) { if (LASERS.includes(m)) { laser = m; redraw(); } }, getLaser: () => laser, show(m, keep = false) { load(m); if (keep) redraw(); else { zoom = 1; view('iso'); } }, view, redraw, fire, isFiring: () => firing, webgl: !!gl };   // keep: an edit of the code keeps the angle, the zoom and Fire
 })();
 document.querySelectorAll('.vbtns button[data-view]').forEach(b => b.onclick = () => viewer.view(b.dataset.view));
 // the Fire button: only for ships whose cannons are known; the cannon figures are shown beside it

@@ -1,0 +1,722 @@
+// The ship at the size and speed of the game: the "Real size" view (with a second ship beside it) and the test flight.
+// FlightCore holds the numbers and has no page in it, so it can be tested on its own. How the game moves a ship was worked out from watching and
+// reading its public page (December 2026) and written anew here; the size rule was checked on all 34 vanilla ships.
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.FlightCore = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  const TICK = 60;                                             // the game moves everything 60 times a second
+  const num = (v, d = 0) => (typeof v === 'number' && isFinite(v) ? v : d);
+  // a stat is one number, or a pair: without upgrades | with all of them. up: 0 .. 1
+  const stat = (v, up) => (Array.isArray(v) ? num(v[0]) * (1 - up) + num(v[v.length - 1], num(v[0])) * up : num(v));
+  const keep = a => Math.pow(.5, Math.max(0, a) / 3000);       // the share of the old speed left after one tick: half of the gap to the wanted speed closes in 3000 / acceleration ticks
+
+  // The ship's stats as the numbers of one tick. mod: the speed factor of the game mode (1.2 in Team and Survival, 1 elsewhere).
+  function params(ship, up = 1, mod = 1) {
+    const s = (ship && ship.specs) || {}, m = s.ship || {}, g = s.generator || {}, d = m.dash;
+    return {
+      speed: .004 * stat(m.speed, up) * mod, hold: keep(stat(m.acceleration, up)), accel: stat(m.acceleration, up), turn: .0015 * stat(m.rotation, up),
+      energy: stat(g.capacity, up), reload: stat(g.reload, up) / TICK, mass: stat(m.mass, up) || 100,
+      dash: d && typeof d === 'object' ? { speed: .004 * stat(d.speed, up) * mod, burst: .004 * stat(d.burst_speed, up) * mod, hold: keep(stat(d.acceleration, up)), start: stat(d.initial_energy, up), cost: stat(d.energy, up) / TICK, wait: TICK / Math.max(.1, stat(d.rate, up) || 1) } : null,
+    };
+  }
+  // what the ship can take from the aliens, and how much of it comes back in one tick
+  const armour = (ship, up = 1) => { const h = (ship && ship.specs && ship.specs.shield) || {}; return { full: Math.max(1, stat(h.capacity, up)), back: stat(h.reload, up) / TICK }; };
+  const start = p => ({ x: 0, y: 0, vx: 0, vy: 0, r: Math.PI / 2, w: 0, energy: p.energy, dash: false, held: false, wait: 0 });
+  const wrap = a => { a = (a + Math.PI) % (2 * Math.PI); return (a < 0 ? a + 2 * Math.PI : a) - Math.PI; };
+
+  const DRAIN = .5;
+  // One tick. u: { aim (the wanted heading), thrust, back, fire, rcs }
+  function step(p, s, u) {
+    const gap = wrap(u.aim - s.r);
+    s.w = Math.abs(gap) < 5 * p.turn ? .2 * gap : .8 * s.w + .2 * p.turn * Math.sign(gap);
+    s.r = wrap(s.r + s.w);
+    const c = Math.cos(s.r), n = Math.sin(s.r), d = p.dash;
+    if (s.wait > 0) s.wait--;
+    if (d && u.fire && !s.held && s.wait <= 0 && s.energy >= d.start) { s.dash = true; s.energy -= d.start; s.wait = d.wait; s.vx = d.burst * c; s.vy = d.burst * n; }     // a dash starts at once with its burst speed
+    if (!u.fire) s.dash = false;
+    s.held = !!u.fire;
+    const on = s.dash && d, push = on || u.thrust ? 1 : u.back ? -1 : 0, top = on ? d.speed : p.speed, i = on ? d.hold : p.hold;
+    if (!u.rcs && !on && !u.thrust) { if (Math.hypot(s.vx, s.vy) > p.speed) { s.vx *= i; s.vy *= i; } }        // RCS off: the ship glides on
+    else { s.vx = s.vx * i + push * top * c * (1 - i); s.vy = s.vy * i + push * top * n * (1 - i); }
+    s.x += s.vx; s.y += s.vy;
+    // A dash comes before the guns: it takes its cost and half of what the generator makes (DRAIN, an estimate), so a gun that fires during a dash waits longer for its energy (U-Afterburn's rear gun).
+    // It must not take everything: a dash with a tiny cost would then never end and leave the ship stuck with too little energy for its next shot.
+    s.energy = Math.min(p.energy, s.energy + (on ? p.reload * (1 - DRAIN) - d.cost : p.reload)); if (s.energy <= 0) { s.energy = 0; s.dash = false; }
+    return s;
+  }
+
+  // The figures of a ship, in map units and seconds. Speed closes in on the top speed without ever quite reaching it, so the time is the one to 90 % of it.
+  function figures(p) {
+    const s = start(p), aim = s.r + Math.PI - .001; let half = Infinity;
+    if (p.turn > 0) for (let k = 1; k < 3600; k++) { step(p, s, { aim, rcs: true }); if (Math.abs(wrap(aim - s.r)) < .035) { half = k / TICK; break; } }
+    return { top: p.speed * TICK, t90: p.accel > 0 ? Math.log2(10) * 3000 / p.accel / TICK : Infinity, half, burst: p.dash ? p.dash.burst * TICK : 0, dash: p.dash ? p.dash.speed * TICK : 0 };
+  }
+
+  // How one volley of a gun looks. The Fire switch of the 3D view and the test flight both draw from this, so their shots are the same. Lengths in model units.
+  const LEN = .6;
+  // In the game the size of a shot depends on its damage alone, not on the ship: on a small ship it is large beside the hull. Sizes made for the ship's own scale came out at half of that on small ships.
+  // So this is the least size, in map units: the shot of the game (a pill 0.1 thick and 0.3 long in a picture 3.48 x (damage / 10) ^ 0.75 wide), with something added for the wide glow it has there, which small shots need most.
+  const leastShot = damage => { const w = 3.48 * Math.pow(Math.max(1, damage) / 10, .75); return { thick: .13 * w + .22, long: .34 * w + .5 }; };
+  const THICK = .11264;                                        // the thickness of a shot of size 1 on a ship whose unit is 1 (index.html, drawShots)
+  function volley(g, unit = 0) {                                // unit: map units per model unit of the ship
+    const dm = (g.damage[0] + g.damage[1]) / 2, z = Math.max(.6, Math.min(3.3, (dm > 12 ? 1 + .75 * Math.log(dm / 12) : Math.max(.6, Math.sqrt(dm / 12))) * (g.type === 2 ? 1.15 : 1)));   // damage 12 = normal size; grows with the logarithm of the damage (mid-size pulse guns read as the big gun, the heaviest ones do not balloon); pulse type 2 is 15% bigger; capped at 3.3x
+    // dozens of bullets with almost no spread (Octopus, U-Marksman, ...) are drawn one by one: they leave within a few frames of each other and the
+    // later ones are slowed by the recoil of the earlier ones. At first they lie on top of each other (one round blob with a huge highlight, because the
+    // light adds up), then they come apart into a line.
+    const agg = (g.number >= 8 && !(g.spread > 2)) || (g.number >= 2 && g.spread > 0 && g.spread <= 2);   // a burst of bullets: many at once, or several in a very narrow fan (U-Bruiser: 4 within 2 degrees)
+    const fan = g.number > 1 && g.spread > 2;                    // several shots only fan out when the gun has a spread; otherwise they fly on top of each other (Howler's center gun: one shot)
+    const clump = g.number < 8 && g.spread > 0;                  // a few shots in a narrow fan (U-Bruiser) leave together as one clump; dozens (U-Pulsar) come out one after the other
+    const units = fan ? Math.min(g.number, 36) : agg ? Math.min(g.number, 48) : 1, own = agg && g.number >= 8 ? z * 1.5 : z;
+    const least = leastShot(g.damage[1]), size = unit > 0 ? Math.max(own, Math.pow(least.thick / (THICK * unit), 2 / 3)) : own;
+    const lagMax = Math.min(.85, .05 + (g.recoil || 0) / 60);    // how far the last bullet falls behind the first, as a share of the distance flown: set by the recoil (10 -> 22%, 20 -> 38%, 50 -> 85%)
+    return { units, burst: agg, size, body: Math.max(LEN * (own < 1 ? Math.pow(own, 4) : 1 + (own - 1) * .3), unit > 0 ? (least.long - least.thick) / unit : 0), dim: agg ? Math.min(1, 1.5 / Math.sqrt(units)) : 1,    // weak guns (size below 1) get a clearly shorter body
+      shots: Array.from({ length: units }, (_, j) => ({ turn: (fan || agg) && g.spread ? (j - (units - 1) / 2) * g.spread / Math.max(1, units - 1) : 0,        // degrees
+        delay: agg && !clump ? j / units * .08 : 0, lag: agg && !clump ? lagMax * j / Math.max(1, units - 1) : 0 })) };       // each bullet leaves a moment after the one before and is slowed more
+  }
+  // every shot is gone at the same moment (life); a slow one starts fading early and fades gently (a long, even fade), a fast one holds on and then fades away quickly
+  const fade = (speed, age, life) => { const from = life * (.3 + .3 * Math.max(0, Math.min(1, Math.log2(speed / 100) / 2.5))); return age > from ? (life - age) / (life - from) : 1; };
+
+  // Shots of a flight: they leave with the ship's own speed added and slow down on the way. Flown after t seconds: speed x (1 - e^(-t / 2)); gone after 63 map units, slow ones after 2 seconds.
+  const lifeOf = speed => (speed < 100 ? 2 : -2 * Math.log(1 - 63 / speed));
+  const flown = (speed, t) => speed * (1 - Math.exp(-t / 2));
+  const shotAt = q => { const f = flown(q.speed, q.age) * (1 - q.lag); return [q.x + q.vx * TICK * q.age + Math.cos(q.a) * f, q.y + q.vy * TICK * q.age + Math.sin(q.a) * f]; };
+  // shot j of a volley v (see model.js: p = place, d = direction in model units; k = map units per model unit)
+  function shot(g, v, j, s, k, up, rnd = Math.random) {
+    const c = Math.cos(s.r), n = Math.sin(s.r), o = v.shots[j];
+    return { x: s.x + k * (-g.p[0] * c + g.p[1] * n), y: s.y + k * (-g.p[0] * n - g.p[1] * c), z: k * g.p[2], vx: s.vx, vy: s.vy, a: s.r - Math.atan2(g.d[1], -g.d[0]) + (o.turn + (rnd() - .5) * 2 * g.error) * Math.PI / 180,
+      speed: stat(g.speed, up), life: lifeOf(stat(g.speed, up)), damage: stat(g.damage, up) * g.number / v.units, lag: o.lag, size: v.size, body: v.body * k, dim: v.dim, age: 0, seed: v.burst && j ? -1 : rnd() };       // seed -1: a bullet of a burst (no halo and no pieces of its own)
+  }
+  // Recoil: every shot pushes the ship against its own direction, by the recoil of the gun alone: the mass of the ship plays no part. Top speed can be passed that way, as in the game.
+  // The page of the game does not show how strong the push is (its server works it out), so it is an estimate: recoil 100 gives about 8 units per second, and the push of the
+  // heaviest guns (U-Fusion 800, U-Marksman 1200) grows more slowly, up to at most 58.
+  const KICK = .00138, KICKMAX = .96;
+  function recoil(g, s) {
+    const v = KICKMAX * (1 - Math.exp(-KICK * (g.recoil || 0) * g.number / KICKMAX)), a = s.r - Math.atan2(g.d[1], -g.d[0]);
+    s.vx -= v * Math.cos(a); s.vy -= v * Math.sin(a); return v;
+  }
+  // The ship rears up like a gun: the side a shot leaves from is thrown up and swings back within half a second. lean: x, y = how far that side (ahead, left) is up, in radians; vx, vy = its speed.
+  const LEANMAX = 1.1, rear = push => Math.min(LEANMAX, 1.417 * push);       // the angle for one volley, in step with the push: recoil 50 about 5 degrees, 200 about 20, 400 about 34, 1200 the most, 63
+  function kickLean(o, g, push) {
+    const a = -Math.atan2(g.d[1], -g.d[0]), v = 1.45 * rear(push) * SWING * Math.E;      // (1.45: what the coarse steps of the spring swallow)
+    o.vx += v * Math.cos(a); o.vy += v * Math.sin(a);
+  }
+  const SWING = .17;
+  function swing(o) {                                          // one tick of a spring that comes to rest without swinging past
+    o.vx += -SWING * SWING * o.x - 2 * SWING * o.vx; o.vy += -SWING * SWING * o.y - 2 * SWING * o.vy; o.x += o.vx; o.y += o.vy;
+    const l = Math.hypot(o.x, o.y); if (l > LEANMAX) { o.x *= LEANMAX / l; o.y *= LEANMAX / l; }
+    return o;
+  }
+  // The first point of the way from a to b that lies in an asteroid (at: square of the map -> asteroid or null), and the direction away from the rock there
+  function hit(a, b, at) {
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(l / .25));
+    for (let i = 1; i <= n; i++) {
+      const x = a[0] + (b[0] - a[0]) * i / n, y = a[1] + (b[1] - a[1]) * i / n, r = at(Math.floor(x / 10), Math.floor(y / 10));
+      if (r && Math.hypot(x - r.x, y - r.y) < .92 * r.r) return { x, y, out: Math.atan2(y - r.y, x - r.x), rock: r };
+    }
+    return null;
+  }
+  // Sparks of a hit: most fly off the rock, a few along it; more and faster ones for more damage
+  const power = damage => Math.min(5, Math.sqrt(Math.max(0, damage) / 10));
+  function sparks(h, damage, rnd = Math.random) {
+    const p = power(damage), n = Math.round(8 + 14 * p), out = [];
+    for (let i = 0; i < n; i++) {
+      const a = h.out + (rnd() + rnd() - 1) * 2, v = (1 + 9 * rnd() * rnd()) * (.7 + .5 * p);
+      out.push({ x: h.x + (rnd() - .5) * .5, y: h.y + (rnd() - .5) * .5, z: 1 + rnd(), vx: v * Math.cos(a), vy: v * Math.sin(a), vz: 3 * rnd(), age: 0, life: .2 + .7 * rnd() * rnd() + .06 * p, size: (.1 + .22 * rnd() * rnd()) * (.8 + .3 * p) });
+    }
+    return out;
+  }
+  // An asteroid that breaks: a fireball and sparks in every direction, no pieces of rock. Everything grows with the rock, the fireball faster than the rock itself:
+  // a puff smaller than a small rock (radius 1), a blast well past the edge of a large one (radius 5)
+  function explosion(r, rnd = Math.random) {
+    const R = r.r * (.4 + .2 * r.r), out = [], add = (d, v, life, size) => { const a = 2 * Math.PI * rnd(); out.push({ x: r.x + d * Math.cos(a), y: r.y + d * Math.sin(a), z: 1 + rnd(), vx: v * Math.cos(a), vy: v * Math.sin(a), vz: 3 * rnd(), age: 0, life, size }); };
+    for (let i = 0, n = 6 + Math.round(7 * r.r); i < n; i++) add(.6 * R * Math.sqrt(rnd()), R * (.5 + 1.5 * rnd()), .15 + .3 * rnd() + .09 * r.r, R * (.25 + .25 * rnd()));
+    for (let i = 0, n = Math.round(15 + 45 * r.r); i < n; i++) add(.6 * R * rnd(), R * (1 + 4 * rnd()), .2 + .6 * rnd() * rnd() + .12 * r.r, (.1 + .25 * rnd() * rnd()) * (.6 + .15 * r.r));
+    return out;
+  }
+  const sparkAt = q => { const f = (1 - Math.exp(-3 * q.age)) / 3; return [q.x + q.vx * f, q.y + q.vy * f, q.z + q.vz * f]; };
+  const cost = (g, up) => stat(g.damage, up) * g.number;         // one point of energy for one point of damage
+  // Which guns fire in this tick (guns: [{ g, next: the tick it is loaded again }]); takes their energy. The gun that has waited longest comes first, so when the energy is
+  // only enough for one, the two guns of a pair take turns (Trident, U-Sniper, the inner guns of the FuryStar), while light guns beside them fire on.
+  function trigger(guns, s, tick, up) {
+    return guns.slice().sort((a, b) => a.next - b.next).filter(q => {
+      const c = cost(q.g, up), T = TICK / Math.max(.1, q.g.rate);
+      if (tick < q.next || c > s.energy + 1e-6) return false;     // (the small extra: energy is a sum of many small steps, and a rounding error must not cost a shot)
+      s.energy = Math.max(0, s.energy - c); q.next = tick - q.next < 1 ? q.next + T : tick + T; return true;
+    });
+  }
+  // Pulse guns (type 2): is one loaded, with the energy for it? null: the ship has none. The game shows it with the light of the energy bar.
+  function pulse(guns, s, tick, up) { const P = guns.filter(q => q.g.type === 2); return P.length ? P.some(q => tick >= q.next && s.energy + 1e-6 >= cost(q.g, up)) : null; }
+
+  // The camera after one tick (c, s: camera and ship). It closes a share of the gap to the ship, a larger one the faster the ship is, so the ship runs ahead of the middle by a few units only:
+  // 1.6 at 15 units per second, 2.8 at 39, never 5 (the soft spring of the game leaves a fast ship far behind). It never swings past the ship. pace: the ship's speed, evened out.
+  function follow(c, s) {
+    c.pace += (Math.hypot(s.vx, s.vy) - c.pace) * .1; const q = Math.min(1, .1 + .2 * c.pace);
+    c.x += (s.x - c.x) * q; c.y += (s.y - c.y) * q; return c;
+  }
+  // The heading towards the pointer. Pointer (px, py) and ship (ox, oy) are seen from the middle of the view. A ship turns about its own place, so the heading counts from there and not from the middle
+  // of the view, which the ship leaves at speed. Close to the middle the starting point moves there, so a ship never flies past the pointer and turns round. null: the pointer is in the very middle.
+  function headingTo(px, py, ox, oy) {
+    const d = Math.hypot(px, py), l = Math.hypot(ox, oy), f = l > 0 ? Math.min(1, d / (3 * l)) : 0;
+    return d < 1e-6 ? null : Math.atan2(py - f * oy, px - f * ox);
+  }
+
+  // The outline of a ship seen from above, in map units: x ahead, y to the left. As in the game it is a radius for every direction from the middle of the ship (so the gap between
+  // two claws stays open), here with 100 directions and points at most 0.35 apart. reach: the farthest point, radii: the 100 numbers themselves.
+  function outline(m) {
+    const N = 100, step = 2 * Math.PI / N, R = new Float64Array(N), P = m.vertices.map(v => [-v[0] * m.unit, -v[1] * m.unit]);
+    const edge = (a, b) => {                                   // the directions between a and b meet this edge
+      let t0 = Math.atan2(a[1], a[0]), dt = wrap(Math.atan2(b[1], b[0]) - t0); if (dt < 0) { [a, b] = [b, a]; t0 += dt; dt = -dt; }
+      const ex = b[0] - a[0], ey = b[1] - a[1], x = a[0] * ey - a[1] * ex;
+      for (let k = Math.ceil(t0 / step - 1e-9); k * step <= t0 + dt + 1e-9; k++) { const c = Math.cos(k * step), n = Math.sin(k * step), q = c * ey - n * ex, r = Math.abs(q) > 1e-9 ? x / q : 0, i = (k % N + N) % N; if (r > R[i]) R[i] = Math.min(r, Math.max(Math.hypot(...a), Math.hypot(...b))); }
+    };
+    for (const { i: [a, b, c] } of m.faces) { edge(P[a], P[b]); edge(P[b], P[c]); edge(P[c], P[a]); }
+    const L = Array.from(R, (r, k) => [r * Math.cos(k * step), r * Math.sin(k * step)]), pts = [];
+    L.forEach((a, k) => { const b = L[(k + 1) % N], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / .35)); for (let i = 0; i < n; i++) pts.push([a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n]); });
+    return { pts, reach: Math.max(...R), radii: Array.from(R) };
+  }
+  // A ship against an asteroid, once per tick while they touch. The rock pushes back like a spring: stiff for a light ship, soft for a heavy one, which digs in while the rock holds it in
+  // jerks. It gives almost nothing of the push back when the ship leaves (a spring that did made ships bounce again and again). give: how much of the rock is left (1 .. 0): a worn rock yields. The game works this out on its server; the wiki only says that mass decides, so the numbers here are estimates.
+  // Returns the touch or null: ox, oy (direction off the rock), depth, speed into the rock, grind (0 .. 1: how much a ship of this mass grinds instead of bouncing), face (every point of the outline that is in the rock).
+  const grindOf = mass => Math.max(0, Math.min(1, (mass - 60) / 340));
+  function bump(hull, s, mass, r, give = 1, rnd = Math.random) {
+    const c = Math.cos(s.r), n = Math.sin(s.r), dx = r.x - s.x, dy = r.y - s.y, R = .92 * r.r; if (Math.hypot(dx, dy) > hull.reach + R) return null;
+    const px = dx * c + dy * n, py = dy * c - dx * n, Q = hull.pts, face = []; let best = Infinity, near = Q[0], inside = false, sx = 0, sy = 0, sum = 0;
+    for (let i = 0, a = Q[Q.length - 1]; i < Q.length; a = Q[i++]) {
+      const q = Q[i], ex = q[0] - px, ey = q[1] - py, d = Math.hypot(ex, ey) || 1e-9; if (d < best) { best = d; near = q; }
+      if (a[1] > py !== q[1] > py && px < (q[0] - a[0]) * (py - a[1]) / (q[1] - a[1]) + a[0]) inside = !inside;
+      if (d < R) { const w = R - d; sx += w * ex / d; sy += w * ey / d; sum += w; face.push({ x: s.x + q[0] * c - q[1] * n, y: s.y + q[0] * n + q[1] * c, out: Math.atan2(ey, ex) + s.r }); }
+    }
+    if (!inside && !face.length) return null;
+    // off the rock: the mean over the whole touching side, so a rock that fits between two claws is held by both and only pushed out at the front; once its middle is inside the outline, the short way out
+    let ux, uy; if (inside) { ux = (px - near[0]) / best; uy = (py - near[1]) / best; } else { ux = sx / sum; uy = sy / sum; }
+    if (!face.length) face.push({ x: s.x + near[0] * c - near[1] * n, y: s.y + near[0] * n + near[1] * c, out: Math.atan2(uy, ux) + s.r });
+    const ox = ux * c - uy * n, oy = ux * n + uy * c, vn = s.vx * ox + s.vy * oy, g = grindOf(mass), depth = inside ? R + best : R - best;
+    const push = Math.min(.8, 2160 / (mass * mass)) * (.25 + .75 * give) * depth * (vn > 0 ? .1 : 1);
+    s.vx += ox * push; s.vy += oy * push;
+    const hold = 1 - g * Math.min(1, depth) * (rnd() < .3 ? .3 : .02); s.vx *= hold; s.vy *= hold;
+    return { ox, oy, depth, speed: Math.max(0, -vn), grind: g, face, rock: r };
+  }
+  // A blow (h: from bump): when a ship meets the rock, and again and again as long as it presses on. The first throws the ship back once, by its speed into the rock: a light ship by a third of it,
+  // a heavy one hardly. The later ones only jolt a heavy ship, so a ship that presses on stays at the rock instead of hopping. Returns the damage to the rock.
+  const BEAT = 24;                                             // ticks from one blow to the next while the ship presses on
+  function strike(h, s, mass, top, pressing) {
+    const g = h.grind, vn = s.vx * h.ox + s.vy * h.oy, dv = Math.max(0, .35 * h.speed * (1 - g) * (1 - g) - Math.max(0, vn)) + (pressing ? .12 * top * g : 0), v = Math.max(h.speed, pressing ? .3 * top : 0);
+    s.vx += dv * h.ox; s.vy += dv * h.oy; return 2 * mass * v * v;
+  }
+
+  // The highlight of a ship whose shield was hit (o.glint: the ticks it has left, GLINT at the hit). The game lets it drop out at random up to 60 times a second; that flickered too much here, so it
+  // stays on for 0.3 seconds, goes out twice for a moment and then for good. A new hit starts it again, so under fast fire it simply stays on.
+  // One tick; o.lit is how bright it is now. calm: for people who asked their system for less motion it fades evenly and does not flicker.
+  const GLINT = 38, OUT = [[18, 23], [29, 34]];                  // ticks after the hit
+  function glint(o, calm = false) {
+    if (!(o.glint > 0)) { o.lit = 0; return 0; }
+    const t = GLINT - o.glint; o.lit = calm ? o.glint / GLINT : OUT.some(([a, b]) => t >= a && t < b) ? 0 : 1; o.glint--; return o.lit;
+  }
+
+  // The map: squares of 10 x 10 units, each with at most one asteroid, whose radius is at most 5. Worked out from the square's numbers, so the field has no end and is always the same.
+  const hash = (x, y, z) => { const v = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return v - Math.floor(v); };
+  function rock(ix, iy) {
+    const lane = Math.sin(ix * .55 + 1.3 * Math.sin(iy * .31)) + Math.sin(iy * .47 + 1.1 * Math.sin(ix * .23));     // fields and gaps between them
+    if (Math.abs(ix + .5) < 3 && Math.abs(iy + .5) < 3 || hash(ix, iy, 1) > .16 + .22 * Math.max(0, lane)) return null;
+    const r = 1 + 4 * Math.pow(hash(ix, iy, 2), 1.4), j = 5 - r;
+    return { x: ix * 10 + 5 + (hash(ix, iy, 3) * 2 - 1) * j, y: iy * 10 + 5 + (hash(ix, iy, 4) * 2 - 1) * j, r, id: Math.floor(hash(ix, iy, 5) * 1e6), key: ix * 1e5 + iy };
+  }
+  // How much damage an asteroid takes before it breaks. The game keeps the number on its server, so this is an estimate that follows the volume of the rock: 6 for the smallest, 48 at radius 2, 750 for the largest.
+  const health = r => 6 * r * r * r;
+  const BACK = 60 * TICK;                                      // a broken asteroid is back after a minute (wiki), growing during its last second
+  const grindDamage = h => 1.5 * h.grind * Math.max(.6, Math.min(3, h.depth));       // what a heavy ship that presses on wears off the rock in one tick
+  // length (nose to tail) and width of a built model, in map units
+  const extent = m => (m && m.bounds ? { length: (m.bounds.hi[0] - m.bounds.lo[0]) * m.unit, width: (m.bounds.hi[1] - m.bounds.lo[1]) * m.unit } : null);
+
+  // a jagged ball of radius 1 as a model of its own, for the asteroids
+  function boulder(seed) {
+    const t = (1 + Math.sqrt(5)) / 2, V = [[-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0], [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t], [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]];
+    let F = [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8], [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]];
+    // each of the 20 faces is split into 5 x 5; corners on a shared edge are found again by their place
+    const S = 5, at = new Map(), W = [], put = v => { const k = v.map(x => Math.round(x * 1e4)).join(); if (!at.has(k)) { at.set(k, W.length); W.push(v); } return at.get(k); };
+    F = F.flatMap(([a, b, c]) => {
+      const p = (i, j) => put(V[a].map((x, q) => x + (V[b][q] - x) * i / S + (V[c][q] - x) * j / S)), out = [];
+      for (let i = 0; i < S; i++) for (let j = 0; i + j < S; j++) { out.push([p(i, j), p(i + 1, j), p(i, j + 1)]); if (i + j < S - 1) out.push([p(i + 1, j), p(i + 1, j + 1), p(i, j + 1)]); }
+      return out;
+    });
+    // every corner is pushed sideways and in or out at random: big and small facets, sharp ridges and dents, as on the asteroids of the game
+    let big = 0;
+    const P = W.map((v, k) => {
+      const l = Math.hypot(...v), u = v.map((x, q) => x / l + .17 * (hash(seed, k, q + 1) - .5)), m = Math.hypot(...u), r = 1 - .15 * hash(seed, k, 5) - .05 * (1 + Math.sin(3 * u[0] + seed) * Math.sin(3 * u[1] + 2 * seed) * Math.cos(2 * u[2])); big = Math.max(big, r);
+      return u.map(x => x / m * r);
+    });
+    return { vertices: P.map(v => v.map(x => x / big)), faces: F.map(i => ({ i, tex: 3 })), flames: [] };
+  }
+  return { TICK, THICK, leastShot, lifeOf, stat, params, armour, start, step, figures, wrap, volley, fade, flown, shotAt, shot, recoil, hit, power, sparks, explosion, sparkAt, cost, trigger, pulse, follow, headingTo, outline, bump, kickLean, swing, health, BACK, BEAT, strike, grindDamage, rock, extent, boulder, glint, GLINT };
+});
+
+/* ---------- the page ---------- */
+if (typeof document !== 'undefined') window.StudioFlight = (function () {
+  const C = window.FlightCore, $ = id => document.getElementById(id);
+  const two = v => (isFinite(v) ? (v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2)) : '–');
+  let viewer = null, getShip = () => null, pick = () => {}, front = () => {};
+
+  /* ----- Real size ----- */
+  const nameOf = s => (s && s.name) || 'Ship';
+  function setReal(on, save = true) {
+    viewer.setReal(on); $('realBtn').setAttribute('aria-pressed', String(on));
+    if (save) { try { localStorage.setItem('ship-studio:real', on ? '1' : '0'); } catch (e) {} viewer.toast(on ? 'Real size: every ship on the same scale' : 'Each ship fitted to the view'); }
+    sizes();
+  }
+  function setCompare(ship) {
+    viewer.setCompare(ship ? { model: ShipModel.build(ship), name: nameOf(ship) } : null);
+    if (ship && !viewer.isReal() && !F) setReal(true); else sizes();
+    if (F) placeOther();
+  }
+  // the box in the corner of the view: length and width of both ships
+  function sizes() {
+    const box = $('sizeBox'), on = viewer.isReal() && !F; box.hidden = !on; if (!on) return;
+    const put = (row, name, m) => { const e = C.extent(m); row.hidden = !e; if (!e) return; const [a, b, c] = row.querySelectorAll('td'); a.textContent = name; b.textContent = two(e.length); c.textContent = two(e.width); };
+    const o = viewer.compareShip(), s = getShip();
+    put($('sizeA'), nameOf(s), s && ShipModel.build(s)); put($('sizeB'), o ? o.name : '', o && o.model);
+    $('cmpOff').hidden = !o;
+  }
+  // dimension lines in the overlay of the 3D view (called by workspace.js); at: model point -> point of the edited model
+  function drawSizes(g, proj) {
+    if (!viewer.isReal() || F) return;
+    const line = (m, at, side) => {
+      const b = m.bounds; if (!b) return;
+      const e = C.extent(m), gap = .55 / m.unit, f = side < 0 ? b.lo[1] - gap : b.hi[1] + gap, l = b.hi[0] + gap, t = .22 / m.unit;
+      const seg = (p, q) => { const a = proj(at(p)), c = proj(at(q)); if (!(a.w > 0 && c.w > 0)) return null; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(c.x, c.y); g.stroke(); return [(a.x + c.x) / 2, (a.y + c.y) / 2]; };
+      const text = (p, s, dx, dy) => { if (!p) return; const w = g.measureText(s).width + 8; p = [p[0] + dx * (w / 2 + 3), p[1] + dy * 11]; g.fillStyle = 'rgba(7,8,10,.86)'; g.fillRect(p[0] - w / 2, p[1] - 8, w, 16); g.fillStyle = '#e8eaee'; g.fillText(s, p[0], p[1]); };
+      const p1 = seg([b.lo[0], f, 0], [b.hi[0], f, 0]), p2 = seg([l, b.lo[1], 0], [l, b.hi[1], 0]);
+      for (const x of [b.lo[0], b.hi[0]]) seg([x, f - t, 0], [x, f + t, 0]);
+      for (const y of [b.lo[1], b.hi[1]]) seg([l - t, y, 0], [l + t, y, 0]);
+      text(p1, two(e.length), side, 0); text(p2, two(e.width), 0, 1);
+    };
+    g.save(); g.strokeStyle = 'rgba(200,210,230,.7)'; g.lineWidth = 1; g.font = '12px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    line(viewer.model(), p => p, -1); const o = viewer.getCompare(); if (o) line(o.model, o.at, 1);
+    g.restore();
+  }
+
+  /* ----- Test flight ----- */
+  let A = null, P = null, D = null, run = null;                          // the aliens and the pods and the duel (aliens.js, pods.js and duel.js, which come after this file); run: runs code in a worker
+  let F = null, up = 1, mod = 1.2, rocks = true;
+  const boulders = [], calm = matchMedia('(prefers-reduced-motion: reduce)');
+  function gear(ship) {                                        // what a ship brings to the flight: its model, physics, shield, guns and outline
+    const one = Number(ship.level) >= 7, lv = one ? 0 : up, model = ShipModel.build(ship);        // tier 7: no upgrades
+    if (one) for (const g of model.guns) { g.damage = [g.damage[0], g.damage[0]]; g.speed = [g.speed[0], g.speed[0]]; }
+    return { one, model, p: C.params(ship, lv, mod), arm: C.armour(ship, lv), guns: model.guns.map(g => ({ g, v: C.volley(g, model.unit), next: 0 })), hull: C.outline(model) };
+  }
+  function read() {                                             // the ship as it is now: also after a change in Properties during the flight
+    const ship = getShip(); if (!ship) return;
+    if (F.model) viewer.dropMesh(F.model);
+    const full = F.arm && F.arm.full; Object.assign(F, gear(ship)); F.shield = full ? F.shield / full * F.arm.full : F.arm.full; F.queue = [];
+    document.querySelector('#flightHud .seg').hidden = F.one;
+    const r = Math.max(.5, ...F.model.vertices.map(v => Math.hypot(v[0], v[1]))) * F.model.unit;
+    F.reach = r;
+    // the game widens the view by (radius / 3) ^ 0.3; here less for large ships, so they do not look small
+    F.zoomTo = Math.pow(r / 3, r > 3 ? .12 : .3) / (Number(ship.zoom) > 0 ? Number(ship.zoom) : 1);
+    F.s.energy = Math.min(F.s.energy, F.p.energy); figures();
+  }
+  function placeOther() {
+    const o = F.duel ? null : viewer.compareShip(), a = C.extent(F.model), b = o && C.extent(o.model);
+    F.other = o ? { model: o.model, x: a.width / 2 + 2 - o.model.bounds.lo[1] * o.model.unit, y: (o.model.bounds.lo[0] + o.model.bounds.hi[0]) / 2 * o.model.unit, r: Math.PI / 2, k: o.model.unit, flame: 0 } : null;
+    if (b) F.clear = F.other.x + b.width;
+  }
+  function figures() {
+    const f = C.figures(F.p), dash = !!F.p.dash;
+    $('fTop').textContent = two(f.top); $('f90').textContent = two(f.t90); $('fHalf').textContent = two(f.half);
+    $('fMass').textContent = two(F.p.mass); $('fBurst').textContent = two(f.burst); $('fDash').textContent = two(f.dash);
+    document.querySelectorAll('#flightHud .dashrow').forEach(r => { r.hidden = !dash; });
+    $('fPulseRow').hidden = !F.guns.some(q => q.g.type === 2);
+    $('tFire').textContent = dash && !F.guns.length ? 'Dash' : 'Fire';
+  }
+  // The flight can fill the whole window. It does so by itself where its panel is small (phones, small tablets); the button switches, and the choice is remembered.
+  function setWide(on, save) {
+    if (save) { try { localStorage.setItem('ship-studio:fly-wide', on ? '1' : '0'); } catch (e) {} }
+    document.body.classList.toggle('flywide', on); $('fWide').setAttribute('aria-pressed', String(on)); fit(); window.dispatchEvent(new Event('resize')); if (!on) viewer.canvas.scrollIntoView({ block: 'nearest' });
+  }
+  function wideFirst() {
+    let v = null; try { v = localStorage.getItem('ship-studio:fly-wide'); } catch (e) {}
+    const cv = viewer.canvas; return v ? v === '1' : matchMedia('(pointer: coarse)').matches || cv.clientWidth < 520 || cv.clientHeight < 340;
+  }
+  // a small view: the settings move into a box of their own and only the figures of the moment stay
+  function fit() { const b = viewer.canvas.parentElement, c = $('flightHud').classList; c.toggle('small', b.clientWidth < 1000 || b.clientHeight < 440); c.toggle('thin', b.clientWidth < 500); }
+  const BOXES = [['fSet', 'setBox'], ['fAliens', 'alienBox'], ['fPods', 'podBox'], ['fDuel', 'duelBox']];        // one box at a time
+  function shut() { for (const [i, b] of BOXES) { $(b).hidden = true; $(i).setAttribute('aria-expanded', 'false'); } }
+  function toggle() { F ? stop() : go(); }
+  function go() {
+    if (!viewer.webgl) { viewer.toast('The test flight needs WebGL, which this browser does not offer'); return; }
+    const ship = getShip(); if (!ship || !viewer.model() || !viewer.model().bounds) { viewer.toast('There is no ship to fly yet'); return; }
+    if ($('fireBtn').getAttribute('aria-pressed') === 'true') $('fireBtn').click();
+    if (!boulders.length) for (let k = 0; k < 4; k++) boulders.push(C.boulder(k + 1));
+    F = { u: { aim: Math.PI / 2, thrust: false, back: false, fire: false, rcs: true }, turn: 0, shots: [], queue: [], kicks: [], sparks: [], lights: [], hurt: new Map(), lean: { x: 0, y: 0, vx: 0, vy: 0 }, contacts: new Map(), mix: 1, tick: 0, flame: 0, cam: { x: 0, y: 0, pace: 0, zoom: 0 }, at: null, pods: [], want: { attack: 0, defense: 0, mining: 0 }, podShots: [], clocks: { attack: { next: 0 }, mining: { next: 0 } }, foes: [], bolts: [], duel: null, kills: 0, lost: 0, down: 0, safe: 0, call: 0, last: 0, rest: 0, hud: 0, raf: 0, touch: null, s: { energy: 1e9 } };
+    F.code = JSON.stringify(ship); read(); F.s = C.start(F.p); F.cam.zoom = F.zoomTo; placeOther();
+    viewer.setStage(true); document.body.classList.add('flying'); $('flightHud').hidden = false; $('flyBtn').setAttribute('aria-pressed', 'true'); marks(); sizes(); score(); duelBox(); setWide(wideFirst());
+    viewer.canvas.focus({ preventScroll: true }); F.raf = requestAnimationFrame(frame);
+  }
+  function stop() {
+    if (!F) return; if (F.duel) viewer.dropMesh(F.duel.model); cancelAnimationFrame(F.raf); viewer.dropMesh(F.model); boulders.forEach(viewer.dropMesh); for (const k in P.TYPES) viewer.dropMesh(StudioPods.model(k)); F = null;
+    document.body.classList.remove('flying'); $('flightHud').hidden = true; $('flyBtn').setAttribute('aria-pressed', 'false'); viewer.setStage(false); sizes(); shut(); $('fBattle').hidden = $('fScore').hidden = $('fRivalRow').hidden = true; document.body.classList.remove('flywide'); window.dispatchEvent(new Event('resize')); quick(0);
+  }
+  function marks() {                                            // the switches of the flight box
+    document.querySelectorAll('#flightHud [data-up]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.up === up)));
+    $('fRocks').checked = rocks; $('fMode').value = String(mod);
+    $('tRcs').setAttribute('aria-pressed', String(F.u.rcs)); $('fRcs').textContent = F.u.rcs ? 'On' : 'Off'; $('fNoCmp').hidden = !F.other; $('fCmp').hidden = !!F.duel;
+  }
+  function rockAt(ix, iy) {
+    const r = C.rock(ix, iy); if (!r || F.other && r.x > 0 && r.x - r.r < F.clear + 4 && Math.abs(r.y) < 30) return null;       // the second ship stands in the open
+    const w = F.hurt.get(r.key); if (!w || !w.back) return r;
+    const left = w.back - F.tick; if (left >= C.TICK) return null;
+    if (left <= 0) F.hurt.delete(r.key); else r.r *= Math.sqrt(1 - left / C.TICK);
+    return r;
+  }
+  // damage to an asteroid; at the end of its health it explodes
+  function hurt(r, damage) {
+    const w = F.hurt.get(r.key) || { hp: C.health(r.r), back: 0 }; if (w.back) return; F.hurt.set(r.key, w);
+    w.hp -= damage; if (w.hp > 0) return;
+    w.back = F.tick + C.BACK;
+    F.sparks.push(...C.explosion(r)); glow({ x: r.x, y: r.y, out: 0 }, r.r);
+  }
+  const tip = q => { const [x, y] = C.shotAt(q); return [x + Math.cos(q.a) * q.body, y + Math.sin(q.a) * q.body]; };
+  function fly(q) {                                            // one tick of a shot; false: it is gone
+    if (F.duel) return duelShot(q, F.duel);
+    const a = q.age ? tip(q) : [q.x, q.y]; q.age += 1 / C.TICK; if (q.age >= q.life) return false;
+    const b = tip(q), h = rocks && C.hit(a, b, rockAt), f = F.foes.length && !q.mine && A.struck(a, b, F.foes.map(A.body));
+    if (f && !(h && Math.hypot(h.x - a[0], h.y - a[1]) < f.far)) { const foe = f.body.alien; flash(f, q.damage); if (A.wound(foe, q.damage, q.a)) destroy(foe); return false; }
+    if (!h) return true;
+    flash(h, q.damage); hurt(h.rock, q.damage); return false;
+  }
+
+  /* ----- aliens ----- */
+  const SAFE = 2 * C.TICK, GONE = 3 * C.TICK;                     // a ship that comes back cannot be hit for two seconds; a destroyed one is away for three
+  const mine = () => ({ x: F.s.x, y: F.s.y, r: F.s.r, k: 1, radii: F.hull.radii, reach: F.hull.reach });
+  const open = () => !F.down && F.safe <= 0;
+  function put(kit, level, x, y, child) { if (F.foes.length < A.MOST) F.foes.push(Object.assign(A.make(kit.code, level, x, y, kit.hull), { kit, child: !!child })); }
+  // the models come over the network, so the aliens appear a moment later; F may be another flight by then
+  function summon(type, level, count) {
+    const now = F, s = A.stats(type, level), far = viewKit => Math.min(34, 20 + viewKit.hull.reach * s.scale); F.call++;
+    return Promise.all([StudioAliens.load(type), s.brood ? StudioAliens.load(s.brood.type) : null]).then(([kit, young]) => {
+      if (F !== now) return; F.call--; if (young) F.young = young;
+      if (!kit.real) viewer.toast('The alien models could not be read from the game: a plain shape stands in');
+      const n = Math.min(count, A.MOST - F.foes.length); if (n < count) viewer.toast('At most 40 aliens at once');
+      for (const [x, y] of A.ring(n, F.s.x, F.s.y, far(kit))) put(kit, level, x, y); F.fight = true; $('fBattle').hidden = false; tally();
+    });
+  }
+  function destroy(foe) {
+    if (!F.foes.includes(foe)) return; F.foes.splice(F.foes.indexOf(foe), 1); F.kills++;
+    const r = Math.max(1, Math.min(7, .8 * A.size(foe))); F.sparks.push(...C.explosion({ x: foe.x, y: foe.y, r })); glow({ x: foe.x, y: foe.y, out: 0 }, Math.min(5, r));
+    const out = A.remains(foe); A.ring(out.length, foe.x, foe.y, .5 * A.size(foe)).forEach(([x, y], k) => put(foe.kit, out[k][1], x, y, true));
+    if (!F.foes.length) viewer.toast('All aliens are destroyed'); tally();
+  }
+  /* ----- the duel: the ship against a second one that the computer flies (duel.js) ----- */
+  let rival = null, level2 = 'normal', goal = 5, forRival = false;        // the ship of the opponent (null: the same as yours), how well it flies, the points to win (0: no end)
+  const rivalName = () => (rival ? nameOf(rival) + (rival.kept ? ' ✓' : '') : nameOf(getShip()));
+  function setRival(ship) { rival = ship; if (F) duelBox(); quick(); }
+  // the ship as it is now becomes the opponent, so the next edits can be tested against it
+  const keep = () => { const s = getShip(); if (s) setRival({ ...JSON.parse(JSON.stringify(s)), kept: true }); };
+
+  /* ----- the duel test: many rounds without a picture, again after every edit (DuelCore.trial) ----- */
+  const ROUNDS = 200, SLICE = 12;                                  // rounds of a test; milliseconds of work at a time, so that the page stays quick
+  let T = null, tested = '', last = null, before = null, wait = 0;        // T: the test that runs now; tested: the two ships of the last one, with its result (last) and the one before the edit (before)
+  const testing = () => !$('testBox').hidden;
+  function setTest(on) { $('testBox').hidden = !on; $('testBtn').setAttribute('aria-pressed', String(on)); if (on) quick(0); else T = null; line(); dispatchEvent(new Event('resize')); }
+  function quick(ms = 250) { clearTimeout(wait); if (testing() && !F) wait = setTimeout(measure, ms); }        // (a moment later: a slider that moves is one edit)
+  // while another tab hides the 3D view (always on a phone, where Properties has the screen to itself), one line at the edge of the window tells the result
+  const line = () => { $('testLine').hidden = !testing() || !!F || $('testBox').offsetWidth > 0; };
+  function measure() {
+    const ship = getShip(); if (!testing() || F || !ship) return;
+    const foe = rival || ship, its = [rival ? JSON.stringify(rival) : '', up, mod].join('|'), now = its + JSON.stringify(ship); $('testName').textContent = rivalName(); $('testSame').hidden = !rival; $('testUp').value = String(up); if (now === tested) return;
+    const a = gear(ship), b = rival ? gear(foe) : a; T = null; tested = now;
+    if (!(a.p.speed > 0) || !(b.p.speed > 0)) { last = before = null; figure(); $('testInfo').textContent = 'Both ships need a speed for a duel'; return; }
+    const run = T = { a, b, rounds: [], shown: performance.now() }; before = last && last.its === its ? (last.full ? last : before) : null; $('testInfo').textContent = 'Testing…';
+    const work = () => {
+      if (T !== run) return; const end = performance.now() + SLICE;
+      do run.rounds.push(D.trial(a, b, run.rounds.length, up, 'normal')); while (run.rounds.length < ROUNDS && performance.now() < end);
+      const full = run.rounds.length >= ROUNDS; if (full) T = null; else setTimeout(work, 0);
+      if (full || performance.now() - run.shown > 300) { run.shown = performance.now(); last = { ...D.tally(run.rounds), its, full }; figure(); }        // (a slow device shows the figures so far)
+    };
+    work();
+  }
+  function figure() {
+    const part = v => (v == null ? '–' : Math.round(100 * v) + ' %'), n = v => (v == null ? '–' : two(v)), rows = [s => part(s.won), s => n(s.kill), s => n(s.dps), s => part(s.aim), s => part(s.left)];
+    [...$('testRows').rows].forEach((r, i) => [last && last.ships[0], before && before.ships[0], last && last.ships[1]].forEach((s, k) => { r.cells[k + 1].textContent = s ? rows[i](s) : ''; }));
+    $('testWon').textContent = last ? (before ? part(before.ships[0].won) + ' → ' : '') + part(last.ships[0].won) : '–';
+    if (last) $('testInfo').textContent = `${last.rounds} rounds, ${two(last.time)} s each`;
+  }
+  function duelBox() {
+    $('duelName').textContent = rivalName(); $('duelSame').hidden = !rival; $('duelGo').textContent = F && F.duel ? 'Start again' : 'Start the duel'; $('duelEnd').hidden = !(F && F.duel);
+  }
+  function duel() {                                            // a new match
+    const ship = rival || getShip(); if (!ship) return; if (F.duel) viewer.dropMesh(F.duel.model);
+    for (const type in P.TYPES) setPods(type, 0); F.foes = []; F.bolts = []; F.podShots = []; F.fight = false; F.lost = F.kills = 0; $('fBattle').hidden = true;
+    F.duel = { ...gear(ship), name: rivalName(), brain: D.brain(level2), won: [0, 0], harm: [0, 0], round: 0, over: false, shots: [], queue: [], kicks: [], s: null, held: 0 }; F.held = 0;
+    if (!(F.duel.p.speed > 0) || !(F.p.speed > 0)) { F.duel = null; viewer.toast('Both ships need a speed for a duel'); return; }
+    placeOther(); F.clear = 0; marks(); round(); duelBox();
+  }
+  function round() {                                           // both ships face each other again, whole and loaded
+    const d = F.duel, put = (o, y, r) => { Object.assign(o, { s: { ...C.start(o.p), y, r }, shield: o.arm.full, queue: [], lean: { x: 0, y: 0, vx: 0, vy: 0 }, contacts: new Map(), flame: 0, glint: 0, lit: 0 }); o.guns.forEach(q => { q.next = 0; }); };
+    put(F, -D.APART / 2, Math.PI / 2); put(d, D.APART / 2, -Math.PI / 2); d.gun = D.mainGun(d.guns, up); d.brain = D.brain(level2); d.u = { aim: -Math.PI / 2, rcs: true };
+    d.round++; d.wait = D.READY; d.pause = 0; F.down = F.safe = d.down = 0; F.shots = []; d.shots = []; F.hurt.clear(); F.was = d.was = null; Object.assign(F.cam, { x: 0, y: -D.APART / 2, pace: 0 }); F.u.aim = Math.PI / 2;
+    score(); viewer.toast('Round ' + d.round);
+  }
+  function endDuel() { if (!F.duel) return; viewer.dropMesh(F.duel.model); F.duel = null; F.down = 0; F.shield = F.arm.full; placeOther(); marks(); score(); duelBox(); }
+  function score() {
+    const d = F.duel; $('fScore').hidden = $('fRivalRow').hidden = !d; $('fAliens').disabled = $('fPods').disabled = !!d; if (!d) return;
+    $('fWon').textContent = d.won[0]; $('fWon2').textContent = d.won[1]; $('fRival').textContent = d.name; $('fGoalRow').hidden = !goal; $('fGoal').textContent = goal;
+  }
+  function burst(o) { F.sparks.push(...C.explosion({ x: o.s.x, y: o.s.y, r: Math.max(1.5, Math.min(7, o.hull.reach)) })); glow({ x: o.s.x, y: o.s.y, out: 0 }, 5); o.down = 1e9; o.glint = 0; o.queue = []; Object.assign(o.s, { vx: 0, vy: 0, dash: false }); }
+  const harm = (mine, its) => { F.duel.harm[0] += mine; F.duel.harm[1] += its; };
+  function settle() {                                          // the damage of this tick to your ship and to the opponent, both at once: neither has the first blow, and both can be destroyed together
+    const d = F.duel, [mine, its] = d.harm; d.harm = [0, 0]; if (d.wait > 0 || d.pause > 0 || !(mine || its)) return; F.shield -= mine; d.shield -= its; const lost = F.shield <= 0, won = d.shield <= 0; if (mine > 0) F.glint = C.GLINT; if (its > 0) d.glint = C.GLINT; if (!lost && !won) return;
+    if (lost) { F.shield = 0; burst(F); d.won[1]++; } if (won) { d.shield = 0; burst(d); d.won[0]++; }
+    d.pause = D.PAUSE; const [a, b] = d.won, end = goal && Math.max(a, b) >= goal && a !== b; score();
+    viewer.toast(end ? (a > b ? 'You win the duel' : 'The opponent wins the duel') : lost && won ? 'Both ships were destroyed' : won ? 'You win the round' : 'The opponent wins the round'); d.over = !!end;
+  }
+  function duelShot(q, d) {                                    // one tick of a shot of either ship
+    const a = q.age ? tip(q) : [q.x, q.y]; q.age += 1 / C.TICK; if (q.age >= q.life) return false;
+    const o = q.rival ? F : d, b = tip(q), h = rocks && C.hit(a, b, rockAt), f = !o.down && A.struck(a, b, [{ x: o.s.x, y: o.s.y, r: o.s.r, k: 1, radii: o.hull.radii, reach: o.hull.reach }], C.leastShot(q.damage).thick / 3);
+    if (f && !(h && Math.hypot(h.x - a[0], h.y - a[1]) < f.far)) { flash(f, q.damage); if (q.rival) harm(q.damage, 0); else harm(0, q.damage); return false; }
+    if (h) { flash(h, q.damage); hurt(h.rock, q.damage); return false; }
+    return true;
+  }
+  function duelTick() {                                        // the opponent, and what happens between the two
+    const d = F.duel, s = d.s, me = { s, p: d.p, reach: d.hull.reach, share: d.shield / d.arm.full, gun: d.gun }, foe = { s: F.s, p: F.p, reach: F.hull.reach, share: F.shield / F.arm.full };
+    const still = d.wait > 0 || d.pause > 0; d.was = { x: s.x, y: s.y, r: s.r }; if (d.wait > 0 && --d.wait <= 0) viewer.toast('Go');
+    if (d.pause > 0 && --d.pause <= 0) { if (d.over) { d.pause = 1e9; duelBox(); shut(); $('duelBox').hidden = false; $('fDuel').setAttribute('aria-expanded', 'true'); } else { round(); return; } }
+    d.u = still ? { aim: s.r, rcs: true } : D.pilot(d.brain, me, foe, F.tick, rocks ? rockAt : () => null);
+    if (!d.down) { C.step(d.p, s, d.u); if (rocks) crash(d); if (d.u.fire) shoot(d); }
+    leave(d, d.shots); C.swing(d.lean); d.flame += ((!d.down && (d.u.thrust || s.dash) ? 1 : 0) - d.flame) * .15;
+    if (!still) { F.shield = Math.min(F.arm.full, F.shield + F.arm.back); d.shield = Math.min(d.arm.full, d.shield + d.arm.back); }
+    if (F.held > 0) F.held--; if (d.held > 0) d.held--;
+    if (!F.down && !d.down) {
+      const a = { s: F.s, hull: F.hull, mass: F.p.mass, held: F.held }, b = { s, hull: d.hull, mass: d.p.mass, held: d.held }, h = D.clash(a, b);
+      if (h) { F.held = a.held; d.held = b.held; if (h.a || h.b) { flash(h, Math.min(90, h.a + h.b)); harm(h.a, h.b); } }
+    }
+    d.shots = d.shots.filter(q => duelShot(q, d));
+  }
+
+  /* ----- pods ----- */
+  function setPods(type, n) {                                  // as many of this kind as asked for; there is no limit in a test flight
+    F.want[type] = n = Math.max(0, Math.floor(n) || 0); const own = F.pods.filter(p => p.type === type);
+    if (own.length > n) { const gone = new Set(own.slice(n)); F.pods = F.pods.filter(p => !gone.has(p)); }
+    const s = F.s; for (let k = own.length; k < n; k++) { const p = P.make(type, s), to = P.place(p, k, n, s, F.hull.reach, F.tick, null); p.x += (to.x - p.x) * .3; p.y += (to.y - p.y) * .3; F.pods.push(p); }
+    podBox(); const now = F;
+    if (n) StudioPods.load(run).then(real => { if (F === now && !real && !F.told) { F.told = true; viewer.toast('The pod models could not be read from the game: plain shapes stand in'); } });
+  }
+  function podBox() { document.querySelectorAll('#podBox input').forEach(i => { if (i !== document.activeElement) i.value = F.pods.filter(p => p.type === i.dataset.pod).length; }); $('podClear').disabled = !F.pods.length; }
+  function escort() {                                          // one tick of all pods
+    const s = F.s, size = F.hull.reach, see = P.nearest(F.foes, s, size, P.SEE), near = P.nearest(F.foes, s, size, P.GUARD), n = { attack: 0, defense: 0, mining: 0 }, k = { ...n }; for (const p of F.pods) n[p.type]++;
+    for (const p of F.pods) {
+      const foe = p.type === 'defense' ? near : see; P.step(p, k[p.type]++, n[p.type], s, size, F.tick, foe);
+    }
+    for (const type of ['attack', 'mining']) F.podShots.push(...P.volley(F.pods.filter(p => p.type === type), see, F.u.fire, F.tick, F.clocks[type]));
+  }
+  function breakPod(p) { F.pods.splice(F.pods.indexOf(p), 1); F.sparks.push(...C.explosion({ x: p.x, y: p.y, r: 1.2 })); glow({ x: p.x, y: p.y, out: 0 }, 1.5); podBox(); }
+  function suffer(damage) {                                    // damage to the ship itself
+    if (F.duel) { harm(damage, 0); return; }
+    if (!open()) return; F.shield -= damage; if (F.shield > 0) { if (damage > 0) F.glint = C.GLINT; return; }
+    F.shield = 0; F.lost++; F.pods.slice().forEach(breakPod); F.down = GONE; F.glint = 0; F.queue = []; Object.assign(F.s, { vx: 0, vy: 0, dash: false }); tally();
+    F.sparks.push(...C.explosion({ x: F.s.x, y: F.s.y, r: Math.max(1.5, Math.min(7, F.hull.reach)) })); glow({ x: F.s.x, y: F.s.y, out: 0 }, 5); viewer.toast('Your ship was destroyed; it is back in 3 seconds');
+  }
+  const tally = () => { $('fFoes').textContent = F.foes.length; $('fKills').textContent = F.kills; $('fLost').textContent = F.lost; $('alienClear').disabled = !F.foes.length; };
+  function battle() {
+    const s = F.s, t = { x: s.x, y: s.y, vx: s.vx, vy: s.vy, on: open(), reach: F.hull.reach };
+    if (F.down) { if (--F.down === 0) { F.shield = F.arm.full; s.energy = F.p.energy; F.safe = SAFE; for (const type in F.want) setPods(type, F.want[type]); } } else F.shield = Math.min(F.arm.full, F.shield + F.arm.back);
+    if (F.safe > 0) F.safe--;
+    for (const a of F.foes.slice()) {
+      const young = A.step(a, t, F.foes); if (young && F.young) A.ring(young.length, a.x, a.y, .8 * A.size(a)).forEach(([x, y], k) => put(F.young, young[k][1], x, y, true)), tally();
+      F.bolts.push(...A.shoot(a, t));
+      if (rocks) { const R = .6 * A.size(a) + 5; for (let i = Math.floor((a.x - R) / 10); i <= Math.floor((a.x + R) / 10); i++) for (let j = Math.floor((a.y - R) / 10); j <= Math.floor((a.y + R) / 10); j++) { const r = rockAt(i, j), d = r && A.graze(a, r); if (d) hurt(r, d); } }
+      if (F.down) continue;
+      const h = A.ram(mine(), s, F.p.mass, a); if (!h || !h.alien) continue;
+      flash(h, Math.min(90, h.alien)); suffer(h.ship); if (A.wound(a, h.alien)) destroy(a);
+    }
+    F.bolts = F.bolts.filter(q => {
+      const a = q.age ? tip(q) : [q.x, q.y]; q.age += 1 / C.TICK; if (q.age >= q.life) return false;
+      const b = tip(q), h = rocks && C.hit(a, b, rockAt), f = !F.down && A.struck(a, b, [...F.pods.map(P.body), ...(open() ? [mine()] : [])], C.leastShot(q.damage).thick / 3);
+      if (f && !(h && Math.hypot(h.x - a[0], h.y - a[1]) < f.far)) { flash(f, q.damage); const p = f.body.pod; if (!p) suffer(q.damage); else if ((p.shield -= q.damage) <= 0) breakPod(p); return false; }
+      if (h) { flash(h, q.damage); hurt(h.rock, q.damage); return false; }
+      return true;
+    });
+  }
+  function flash(h, damage) {                                  // sparks and light on an asteroid
+    F.sparks.push(...C.sparks(h, damage)); glow(h, C.power(damage));
+  }
+  function glow(h, p) {
+    // the light sits just above the rock. Hits close together share one, so a fast gun keeps it burning; only the 8 brightest are kept (the shader knows no more)
+    const l = F.lights.find(l => Math.hypot(l.x - h.x, l.y - h.y) < 2.5);
+    if (l) { l.x = h.x; l.y = h.y; l.out = h.out; l.power = Math.min(5, Math.max(p, l.power + .3 * p)); } else F.lights.push({ x: h.x, y: h.y, out: h.out, power: p });
+    if (F.lights.length > 8) F.lights = F.lights.sort((a, b) => b.power - a.power).slice(0, 8);
+  }
+  // the ship against the asteroids around it: sparks and light along the whole side that touches
+  function along(face, n, damage) { for (let i = 0; i < n; i++) flash(face[Math.floor((i + Math.random()) * face.length / n)], damage); }
+  function crash(o) {
+    const { s, u, p } = o, R = o.hull.reach, a = v => Math.floor((v - R) / 10), b = v => Math.floor((v + R) / 10), way = u.thrust || s.dash ? 1 : u.back ? -1 : 0;
+    for (let i = a(s.x); i <= b(s.x); i++) for (let j = a(s.y); j <= b(s.y); j++) {
+      const r = rockAt(i, j); if (!r) continue; const w = F.hurt.get(r.key), h = C.bump(o.hull, s, p.mass, r, w ? w.hp / C.health(r.r) : 1); if (!h) continue;
+      const t = o.contacts.get(r.key) || { last: -99, hit: -99 }, fresh = F.tick - t.last > 6, press = way !== 0 && way * (Math.cos(s.r) * h.ox + Math.sin(s.r) * h.oy) < .15, v = Math.hypot(s.vx, s.vy), wide = Math.max(1, Math.min(7, Math.round(h.face.length * .3)));
+      t.last = F.tick; o.contacts.set(r.key, t); let damage = 0;
+      if (fresh && (press || h.speed > .06) || press && F.tick - t.hit >= C.BEAT) { t.hit = F.tick; damage = C.strike(h, s, p.mass, s.dash ? p.dash.speed : p.speed, press); along(h.face, wide, Math.min(90, damage) / Math.sqrt(wide)); }
+      if (press || v > .05) { damage += C.grindDamage(h); if (h.grind > .1 && F.tick % 3 === 0) along(h.face, Math.ceil(wide / 2), 1 + 4 * h.grind); }
+      if (damage) hurt(r, damage);
+    }
+    if (F.tick % 60 === 0) o.contacts.forEach((t, k) => { if (F.tick - t.last > 60) o.contacts.delete(k); });
+  }
+  // the guns of a ship: which of them fire now, with their recoil; the bullets of a burst leave one after the other, all in the direction the ship had at the first
+  function shoot(o) {
+    const s = o.s;
+    for (const q of C.trigger(o.guns, s, F.tick, up)) q.v.shots.forEach((b, j) => o.queue.push({ q, j, from: { r: s.r, vx: s.vx, vy: s.vy }, at: F.tick + Math.round(b.delay * C.TICK) })), o.kicks.push(q.g);
+  }
+  function leave(o, out) {
+    o.queue = o.queue.filter(b => { if (b.at > F.tick) return true; const q = C.shot(b.q.g, b.q.v, b.j, { ...o.s, ...b.from }, o.model.unit, up); if (o !== F) q.rival = true; out.push(q); return false; });
+    for (const g of o.kicks.splice(0)) C.kickLean(o.lean, g, C.recoil(g, o.s));
+  }
+  const HIGH = 70, halfView = zoom => HIGH * Math.tan(Math.min(2.6, Math.PI / 8 * zoom));       // the camera's height, and half the height of what it sees, in map units
+  // half the height of the view now; an upright screen shows more, so that enough is seen to the left and right
+  const halfNow = () => { const cv = viewer.canvas; return halfView(F.cam.zoom) * Math.min(1.7, Math.max(1, .8 * cv.clientHeight / Math.max(1, cv.clientWidth))); };
+  function tick() {
+    const { s, u, p } = F; F.tick++; F.was = { x: s.x, y: s.y, r: s.r, cx: F.cam.x, cy: F.cam.y };
+    if (F.turn) u.aim = s.r + F.turn * Math.PI / 2;
+    else if (F.at) { const h = halfNow(), a = C.headingTo(F.at.x * h, F.at.y * h, s.x - F.cam.x, s.y - F.cam.y); if (a != null) u.aim = a; }
+    const free = !F.down && !(F.duel && (F.duel.wait > 0 || F.duel.pause > 0));
+    if (!F.down) { C.step(p, s, free ? u : { aim: s.r, rcs: true }); if (rocks) crash(F); }
+    if (u.fire && free) shoot(F);
+    leave(F, F.shots);
+    C.swing(F.lean); if (F.duel) duelTick(); if (!F) return; if (F.pods.length && !F.down) escort(); if (F.fight) battle();
+    F.podShots = F.podShots.filter(fly);
+    if (F.tick % 60 === 0) F.hurt.forEach((w, k) => { if (w.back && w.back < F.tick) F.hurt.delete(k); });
+    F.shots = F.shots.filter(fly); if (F.duel) settle(); if (F.shots.length > 1500) F.shots.splice(0, F.shots.length - 1500);
+    for (const o of [F, F.duel]) if (o) C.glint(o, calm.matches);
+    for (const q of F.sparks) q.age += 1 / C.TICK;
+    F.sparks = F.sparks.filter(q => q.age < q.life); if (F.sparks.length > 1500) F.sparks.splice(0, F.sparks.length - 1500);
+    for (const l of F.lights) l.power *= .9;
+    F.lights = F.lights.filter(l => l.power > .02);
+    F.flame += ((free && (u.thrust || s.dash) ? 1 : 0) - F.flame) * .15;
+    const c = C.follow(F.cam, s); c.zoom += (F.zoomTo - c.zoom) * .005;
+  }
+  function scene(t) {
+    // the picture falls between two ticks: everything is drawn where it was at that moment, so it moves evenly on every screen
+    const m = F.mix, o = F.was || { x: F.s.x, y: F.s.y, r: F.s.r, cx: F.cam.x, cy: F.cam.y }, mid = (a, b) => a + (b - a) * m, late = (1 - m) / C.TICK, then = q => ({ ...q, age: Math.max(0, q.age - late) });
+    const s = { x: mid(o.x, F.s.x), y: mid(o.y, F.s.y), r: o.r + C.wrap(F.s.r - o.r) * m }, cam = { x: mid(o.cx, F.cam.x), y: mid(o.cy, F.cam.y), zoom: F.cam.zoom }, cv = viewer.canvas, high = HIGH, half = halfNow(), wide = half * cv.clientWidth / Math.max(1, cv.clientHeight);
+    const items = F.down || F.safe > 0 && F.safe % 16 < 6 ? [] : [{ model: F.model, x: s.x, y: s.y, r: s.r, k: F.model.unit, lean: F.lean, lit: F.lit, flame: F.flame * (.92 + .08 * Math.random()) }], lines = [], dots = [];
+    if (F.other) items.push(F.other);
+    const d = F.duel, e = d && (d.was || d.s), bars = [];
+    if (d && !d.down) { const x = mid(e.x, d.s.x), y = mid(e.y, d.s.y); items.push({ model: d.model, x, y, r: e.r + C.wrap(d.s.r - e.r) * m, k: d.model.unit, lean: d.lean, lit: d.lit, flame: d.flame * (.92 + .08 * Math.random()), rival: true }); bars.push({ x, y, wide: Math.max(1.6, d.hull.reach), hue: 0, glow: d.shield / d.arm.full }); }
+    if (!F.down) for (const p of F.pods) items.push({ model: StudioPods.model(p.type), x: p.x - p.vx * (1 - m), y: p.y - p.vy * (1 - m), z: p.z, r: p.r, k: StudioPods.model(p.type).unit });
+    const span = (c, r, q) => [Math.floor((c - r) / q), Math.floor((c + r) / q)];
+    const [x0, x1] = span(cam.x, wide + 6, 10), [y0, y1] = span(cam.y, half + 6, 10);
+    if (rocks) for (let i = x0; i <= x1; i++) for (let j = y0; j <= y1; j++) { const r = rockAt(i, j); if (r) items.push({ model: boulders[r.id % 4], x: r.x, y: r.y, r: r.id, k: r.r, spin: r.id + t / 9000, rock: true }); }
+    for (let i = x0; i <= x1 + 1; i++) lines.push([i * 10, (y0 - 1) * 10, i * 10, (y1 + 2) * 10, i % 5 ? .045 : .1]);
+    for (let j = y0; j <= y1 + 1; j++) lines.push([(x0 - 1) * 10, j * 10, (x1 + 2) * 10, j * 10, j % 5 ? .045 : .1]);
+    for (const [z, q, a] of [[-60, 16, .7], [-150, 22, .4]]) {
+      const m = 1 - z / high, [a0, a1] = span(cam.x, wide * m, q), [b0, b1] = span(cam.y, half * m, q);
+      for (let i = a0; i <= a1; i++) for (let j = b0; j <= b1; j++) { const h = Math.abs(Math.sin(i * 12.99 + j * 78.23 + z)) * 43758.5 % 1, h2 = h * 97 % 1; dots.push([(i + h) * q, (j + h2) * q, z, 1 + 1.4 * h2, a * (.4 + .6 * h)]); }
+    }
+    const ten = q => { const [x, y] = C.shotAt(q), [hx, hy] = tip(q); return [hx, hy, q.z, x, y, q.z, C.fade(q.speed, q.age, q.life) * q.dim, q.size, q.seed, q.age / q.life]; };
+    const shots = F.shots.map(then).flatMap(ten), bolts = new Map();        // the shots of the aliens, by colour
+    for (const q of F.bolts.map(then)) { if (!bolts.has(q.hue)) bolts.set(q.hue, []); bolts.get(q.hue).push(...ten(q)); }
+    if (d && d.shots.length) bolts.set('rival', d.shots.map(then).flatMap(ten));
+    const small = F.podShots.map(then).flatMap(ten);
+    const foes = F.foes.map(a => ({ kit: a.kit, x: a.x - a.vx * (1 - m), y: a.y - a.vy * (1 - m), z: -1, r: A.heading(a), k: Math.max(.001, a.s.scale * A.grown(a)), lean: a.lean, roll: a.roll, hue: a.s.hue, glow: Math.max(0, a.shield / a.s.shield), wide: Math.max(1.2, A.size(a)) }));
+    const sparks = [];                                          // x, y, z, radius, red, green, blue: added light
+    for (const l of F.lights) { const e = l.power, b = Math.min(1, e); sparks.push(l.x, l.y, 1, 2.5 + 1.5 * e, .3 * b, .115 * b, .02 * b, l.x, l.y, 1.5, .5 + .35 * e, b, .7 * b, .3 * b); }
+    for (const q of F.sparks.map(then)) { const h = 1 - q.age / q.life, [x, y, z] = C.sparkAt(q); sparks.push(x, y, z, q.size * (.5 + .5 * h), Math.min(1, 2 * h), .95 * Math.pow(h, 1.2), .55 * h * h * h); }      // white-yellow, then orange, then a dying red
+    for (const a of [...foes, ...bars]) {                                    // an alien outside the view: a spot of its colour at the edge
+      const dx = a.x - cam.x, dy = a.y - cam.y, f = Math.max(Math.abs(dx) / (wide - 1), Math.abs(dy) / (half - 1)); if (f <= 1 + a.wide / half) continue;
+      const w = k => Math.max(.06, Math.min(1, Math.abs(((a.hue / 60 + k) % 6) - 3) - 1)); sparks.push(cam.x + dx / f, cam.y + dy / f, 0, 1.1, w(0), w(4), w(2));
+    }
+    return { x: cam.x, y: cam.y, half, high, items, foes, bolts: [...bolts], bars, rivalUnit: d ? d.model.unit : 1, small, shots, shotUnit: F.model.unit, sparks, lights: F.lights.map(l => [l.x + .8 * Math.cos(l.out), l.y + .8 * Math.sin(l.out), 2.5, l.power]), lines, dots };
+  }
+  function hud(t) {
+    if (t - F.hud < 100) return; F.hud = t; const { s, p } = F, v = Math.hypot(s.vx, s.vy), d2 = F.duel;
+    if (d2) { $('fRivalSh').textContent = two(d2.shield); $('fRivalBar').style.width = 100 * d2.shield / d2.arm.full + '%'; }
+    $('fShield').textContent = two(F.shield); $('fShBar').style.width = 100 * F.shield / F.arm.full + '%';
+    $('fNow').textContent = two(v * C.TICK); $('fEn').textContent = two(s.energy);
+    // as in the game, the energy bar is bright when the main shot (a pulse, or a dash) can go off and dull while it cannot
+    const d = p.dash, ready = d && !F.guns.length ? s.energy >= d.start && s.wait <= 0 && !s.dash : C.pulse(F.guns, s, F.tick, up);
+    $('fEnBar').className = ready === null ? '' : ready ? 'ready' : 'wait'; $('fPulse').textContent = ready ? 'Ready' : 'Charging';
+    $('fNowBar').style.width = Math.min(100, 100 * v / Math.max(1e-6, p.speed, p.dash ? p.dash.burst : 0)) + '%'; $('fEnBar').style.width = Math.min(100, 100 * s.energy / Math.max(1e-6, p.energy)) + '%';
+  }
+  function advance(t) {                                         // as many ticks as time has passed (at most a tenth of a second: a page that was away does not catch up)
+    F.rest += Math.min(.1, F.last ? (t - F.last) / 1000 : 0) * C.TICK; F.last = t;
+    while (F.rest >= 1) { F.rest--; tick(); }
+    F.mix = F.rest;
+  }
+  function frame(t) {
+    if (!F) return; F.raf = requestAnimationFrame(frame);
+    if (!viewer.canvas.clientWidth) { F.last = 0; return; }       // another tab of a narrow screen is shown: the flight waits
+    advance(t); viewer.drawStage(scene(t)); hud(t);
+  }
+
+  /* ----- steering: the mouse and keys of the game ----- */
+  // where the pointer is, from the middle of the view, in halves of its height; tick() turns the ship towards it
+  const aimAt = e => { const r = viewer.rect(), h = Math.max(1, r.height / 2); F.at = { x: (e.clientX - r.left - r.width / 2) / h, y: (r.top + r.height / 2 - e.clientY) / h }; F.turn = 0; };
+  const release = () => { if (F) { Object.assign(F.u, { thrust: false, back: false, fire: false }); F.turn = 0; F.touch = null; } };
+  const setRcs = () => { F.u.rcs = !F.u.rcs; marks(); };
+  // Mouse buttons as in the game: left fires, right thrusts. A second button pressed while the first is down only shows up as a move, so what counts is which buttons changed.
+  const buttons = e => { const b = e.buttons, was = F.buttons || 0; F.buttons = b; if ((b ^ was) & 1) F.u.fire = !!(b & 1); if ((b ^ was) & 2) F.u.thrust = !!(b & 2); };
+  function bind() {
+    const box = viewer.canvas.parentElement, own = e => F && e.target === viewer.canvas, eat = e => { e.preventDefault(); e.stopPropagation(); };
+    const on = (type, f) => box.addEventListener(type, e => { if (own(e)) { eat(e); f(e); } }, { capture: true, passive: false });
+    on('pointerdown', e => {
+      viewer.canvas.focus({ preventScroll: true }); try { viewer.canvas.setPointerCapture(e.pointerId); } catch (er) {} aimAt(e);
+      if (e.pointerType === 'touch') { if ($('flightHud').classList.contains('small')) shut(); if (F.touch == null) { F.touch = e.pointerId; F.u.thrust = true; } } else buttons(e);
+    });
+    on('pointermove', e => { if (e.pointerType !== 'touch') { aimAt(e); buttons(e); } else if (e.pointerId === F.touch) aimAt(e); });
+    const lift = e => { if (e.pointerType !== 'touch') buttons(e); else if (e.pointerId === F.touch) { F.touch = null; F.u.thrust = false; } };
+    on('pointerup', lift); on('pointercancel', lift);
+    for (const t of ['contextmenu', 'dblclick', 'wheel', 'click', 'auxclick']) on(t, () => {});
+    addEventListener('blur', release);
+    const typing = t => t && (t.tagName === 'INPUT' && t.type !== 'checkbox' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable || (t.closest && t.closest('dialog, .menu')));
+    const HELD = { ArrowUp: ['thrust'], ArrowDown: ['back'], ' ': ['fire'] }, TURN = { ArrowLeft: 1, ArrowRight: -1 };
+    document.addEventListener('keydown', e => {
+      if (!F || typing(e.target) || (document.querySelector('dialog[open]'))) return;
+      if (e.key === 'Control') { if (!e.repeat) setRcs(); return; }
+      if ((e.ctrlKey || e.metaKey || e.altKey) && !HELD[e.key] && !TURN[e.key]) return;                                   // Ctrl+S, Ctrl+Z ... work as always
+      if (HELD[e.key]) F.u[HELD[e.key][0]] = true; else if (TURN[e.key]) { F.turn = TURN[e.key]; F.at = null; } else if (e.key === 'Escape' || e.key.toLowerCase() === 'v') { if (!e.repeat) stop(); } else if (e.key === 'Tab') return;
+      eat(e);                                                                                                   // the letters of the editor (G, X ...) must not change the ship during a flight
+    }, true);
+    document.addEventListener('keyup', e => {
+      if (!F) return;
+      if (HELD[e.key]) F.u[HELD[e.key][0]] = false; else if (TURN[e.key] === F.turn && F.turn) { F.turn = 0; F.u.aim = F.s.r; }
+    }, true);
+    const hold = (id, on2, off) => { const b = $(id); b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); on2(); }); for (const t of ['pointerup', 'pointercancel']) b.addEventListener(t, off); };
+    hold('tFire', () => { F.u.fire = true; }, () => { if (F) F.u.fire = false; });
+    $('tRcs').onclick = setRcs;
+    document.querySelectorAll('#flightHud [data-up]').forEach(b => { b.onclick = () => { up = +b.dataset.up; read(); F.s.energy = F.p.energy; marks(); if (F.duel) duel(); }; });
+    $('fMode').onchange = () => { mod = +$('fMode').value; read(); if (F.duel) duel(); viewer.canvas.focus({ preventScroll: true }); };
+    $('fRocks').onchange = () => { rocks = $('fRocks').checked; viewer.canvas.focus({ preventScroll: true }); };
+    const list = $('alienType'), level = $('alienLevel'), done = () => viewer.canvas.focus({ preventScroll: true });
+    for (const code in A.TYPES) list.add(new Option(A.TYPES[code].name, code));
+    const fill = () => { level.replaceChildren(...Array.from({ length: A.levels(+list.value) }, (_, k) => { const s = A.stats(+list.value, k + 1); return new Option(A.colour(s.hue) + ' · shield ' + s.shield, k + 1); })); };
+    fill(); list.onchange = fill; 
+    for (const [id, box] of BOXES) $(id).onclick = () => { const open = $(box).hidden; shut(); $(box).hidden = !open; $(id).setAttribute('aria-expanded', String(open)); };
+    $('fWide').onclick = () => { setWide(!document.body.classList.contains('flywide'), true); done(); };
+    if (window.ResizeObserver) new ResizeObserver(() => { if (F) fit(); }).observe(viewer.canvas.parentElement);
+    document.querySelectorAll('#podBox [data-add]').forEach(b => { const i = b.parentElement.querySelector('input'); b.onclick = () => { setPods(i.dataset.pod, F.pods.filter(p => p.type === i.dataset.pod).length + +b.dataset.add); done(); }; });
+    document.querySelectorAll('#podBox input').forEach(i => { i.onchange = () => { i.blur(); setPods(i.dataset.pod, +i.value); }; });
+    $('podClear').onclick = () => { for (const type in P.TYPES) setPods(type, 0); done(); };
+    $('alienGo').onclick = () => { summon(+list.value, +level.value, +$('alienCount').value); shut(); done(); };
+    $('alienClear').onclick = () => { F.foes = []; F.bolts = []; tally(); done(); };
+    $('duelLevel').onchange = () => { level2 = $('duelLevel').value; done(); }; $('duelGoal').onchange = () => { goal = +$('duelGoal').value; if (F.duel) score(); done(); };
+    $('duelPick').onclick = () => { release(); forRival = true; pick('Choose the opponent'); }; $('duelSame').onclick = () => { setRival(null); done(); }; $('duelKeep').onclick = () => { keep(); done(); };
+    document.body.append($('testLine')); $('testLine').onclick = () => front(); if (window.ResizeObserver) new ResizeObserver(line).observe($('testBox'));
+    $('testBtn').onclick = () => setTest(!testing()); $('testOff').onclick = () => setTest(false); $('testKeep').onclick = keep; $('testSame').onclick = () => setRival(null);
+    $('testPick').onclick = () => { forRival = true; pick('Choose the opponent'); }; $('testUp').onchange = () => { up = +$('testUp').value; quick(0); };
+    $('testFly').onclick = () => { go(); if (F) duel(); };
+    $('duelGo').onclick = () => { shut(); duel(); done(); }; $('duelEnd').onclick = () => { endDuel(); shut(); done(); };
+    $('fEnd').onclick = stop; $('fCmp').onclick = () => { release(); forRival = false; pick(); }; $('fNoCmp').onclick = () => { setCompare(null); marks(); };
+  }
+
+  function init(o) {
+    A = window.AlienCore; P = window.PodCore; D = window.DuelCore; run = o.run; viewer = o.viewer; getShip = o.getShip; pick = o.pick; front = o.front;
+    $('realBtn').onclick = () => { if (F) stop(); setReal(!viewer.isReal()); }; $('flyBtn').onclick = toggle;
+    $('cmpBtn').onclick = () => { forRival = false; pick(); }; $('cmpOff').onclick = () => setCompare(null);
+    viewer.onShow(() => {
+      if (!F) { sizes(); quick(); return; }
+      const now = JSON.stringify(getShip()), other = now !== F.code; F.code = now; read(); if (F.duel && other) duel();        // an edit during a duel starts it again, with the new ship
+    });
+    bind();
+    try { if (localStorage.getItem('ship-studio:real') === '1') setReal(true, false); } catch (e) {}
+  }
+  return { init, drawSizes, setCompare: s => { if (forRival) { forRival = false; setRival(s); return; } setCompare(s); if (F) marks(); }, toggle, stop, active: () => !!F,
+    test: { state: () => F, summon, setPods, duel, run: n => { cancelAnimationFrame(F.raf); while (n-- > 0) tick(); F.mix = 1; viewer.drawStage(scene(0)); F.hud = -1e9; hud(0); } } };      // test: the browser checks step the flight by hand
+})();

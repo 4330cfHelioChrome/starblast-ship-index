@@ -149,6 +149,7 @@ function section(text, start) {
   return j < 0 ? rest : rest.slice(0, j);
 }
 
+const SCRIPTS = ['model.js', 'parse.js', 'textures.js', 'editor.js', 'flight.js', 'aliens.js', 'pods.js', 'duel.js', 'stage.js'];       // the scripts of the page
 async function main() {
   const sets = [];
   for (const set of SETS) {
@@ -228,12 +229,10 @@ async function main() {
   fs.mkdirSync('dist', { recursive: true });
   fs.writeFileSync('dist/ships.json', JSON.stringify({ updated: new Date().toISOString(), imageHost: IMG_HOST, sets }));
   const version = Date.now().toString(36);
-  fs.writeFileSync('dist/index.html', fs.readFileSync('index.html', 'utf8').replace('style.css', `style.css?v=${version}`).replace('src="model.js"', `src="model.js?v=${version}"`).replace('src="parse.js"', `src="parse.js?v=${version}"`).replace('src="textures.js"', `src="textures.js?v=${version}"`).replace('src="editor.js"', `src="editor.js?v=${version}"`));
+  let page = fs.readFileSync('index.html', 'utf8').replace('style.css', `style.css?v=${version}`);
+  for (const f of SCRIPTS) { if (!page.includes(`src="${f}"`)) throw new Error('index.html does not load ' + f); page = page.replace(`src="${f}"`, `src="${f}?v=${version}"`); fs.copyFileSync(f, 'dist/' + f); }
+  fs.writeFileSync('dist/index.html', page);
   fs.copyFileSync('style.css', 'dist/style.css');
-  fs.copyFileSync('model.js', 'dist/model.js');
-  fs.copyFileSync('parse.js', 'dist/parse.js');
-  fs.copyFileSync('textures.js', 'dist/textures.js');
-  fs.copyFileSync('editor.js', 'dist/editor.js');
   copyDir('vendor', 'dist/vendor');
   if (fs.existsSync('images')) copyDir('images', 'dist/images');
   console.log('Wrote dist/ (' + sets.map(s => `${s.name} ${s.ships.length}`).join(', ') + ')');

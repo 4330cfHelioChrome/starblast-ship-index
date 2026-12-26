@@ -149,7 +149,7 @@ function section(text, start) {
   return j < 0 ? rest : rest.slice(0, j);
 }
 
-const SCRIPTS = ['model.js', 'parse.js', 'textures.js', 'editor.js', 'flight.js', 'aliens.js', 'pods.js', 'duel.js', 'stage.js'];       // the scripts of the page
+const SCRIPTS = ['model.js', 'parse.js', 'textures.js', 'editor.js', 'flight.js', 'aliens.js', 'pods.js', 'duel.js', 'arms.js', 'stage.js'];       // the scripts of the page
 async function main() {
   const sets = [];
   for (const set of SETS) {

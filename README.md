@@ -47,9 +47,9 @@ A static site on GitHub Pages. No server to run.
 - A **Sector Index** button in the header (and a link in the footer) opens the sister site, the [Starblast Sector Index](https://4330cfheliochrome.github.io/starblast-sector-index/)
   (which sectors are open right now, with history).
 - The 3D and code view appears when you select a ship: a selection bar shows **3D · Code** per selected ship, and the selected table row's cube button lights up. Double-click a tree node to open it directly.
-- **Test flight** (in the 3D view): fly the ship over a field of asteroids in the whole window, at the size, speed, turning, guns, energy and shield of its code. Mouse: left button fires, right button thrusts; keys: arrows, Space, Ctrl for RCS, Esc to end; touch: a finger on the view steers and thrusts, with Fire and RCS on the right.
-  Switches for upgrades, game mode and asteroids; a second ship beside the start; **Aliens…** and **Pods…** of the game; **Duel…** against any ship of the index that the computer flies. It is the flight of the [Ship Studio](https://4330cfheliochrome.github.io/starblast-ship-studio/) (its README says which numbers are estimates).
-  Models of aliens and pods are read live from the game's servers and never stored here. Ships without code, without a speed, or browsers without WebGL have no Test flight button.
+- **Test flight** (in the 3D view): fly the ship over a field of asteroids in the whole window, at the size, speed, turning, guns, energy and shield of its code. Mouse: left button fires, right button thrusts; keys: arrows, Space, Ctrl for RCS, Alt or E for the chosen weapon, Shift or the wheel for the next one, Esc to end. Phones and tablets: the steering circle at the bottom left turns the ship to where its knob is pushed, and past the inner ring it also thrusts; Fire, RCS and the weapon are on the right.
+  Switches for upgrades, game mode and asteroids; a second ship beside the start; **Aliens…**, **Pods…** and **Weapons…** (rockets, missiles, torpedoes, mines) of the game; **Duel…** against any ship of the index that the computer flies. It is the flight of the [Ship Studio](https://4330cfheliochrome.github.io/starblast-ship-studio/) (its README says which numbers are estimates).
+  Models of aliens, pods and weapons are read live from the game's servers and never stored here. Ships without code, without a speed, or browsers without WebGL have no Test flight button.
 - **Fire** (in the 3D view): the ship's cannons shoot at their own rate and speed from the positions the ship code gives, with the damage, rate and speed figures listed under the model. Illustrative only, not the game's exact motion; ships without code have no cannon data.
 - Long explanations sit behind (i) buttons and stay closed until pressed: one next to the Tree / Table tabs (how to use the page and where
   the data comes from), one on the "Stats only" note of a set without code, and one in the ship dialog (where the code comes from).
@@ -73,8 +73,8 @@ page of the two categories, and the upgrade tables for the tree. The browser nev
   ship's `specs`; for the others it fetches each set's category and its tree pages, writes `dist/` (page, `ships.json`, fonts). It fails if too few ships
   parse, so a broken wiki edit or API change leaves the previous deploy online instead of replacing it with a
   half-empty site. Pages with a missing stat are skipped and listed in the build log.
-- `sync-flight.js` – takes the test flight over from a copy of the Ship Studio (`node sync-flight.js ../starblast-ship-studio`): it copies `flight.js`, `aliens.js`, `pods.js` and `duel.js` and
-  puts `stage.js`, which draws the flight, together from the Studio's 3D view. Do not edit these five files here.
+- `sync-flight.js` – takes the test flight over from a copy of the Ship Studio (`node sync-flight.js ../starblast-ship-studio`): it copies `flight.js`, `aliens.js`, `pods.js`, `duel.js` and `arms.js` and
+  puts `stage.js`, which draws the flight, together from the Studio's 3D view. Do not edit these six files here.
 - `.github/workflows/pages.yml` – runs the tests and the build on every push, weekly, and on demand. The weekly
   run also re-enables the workflow (`keepalive` job) so GitHub does not switch the schedule off after 60 days.
 

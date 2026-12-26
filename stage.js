@@ -305,7 +305,7 @@ window.FlightStage = (function () {
     if (S.small.length) drawShots(S.small, p => { const q = clip(p[0], p[1], p[2]); return [q[0], q[1], -.3]; }, sc, w, h, d);
     for (const [tone, sh] of S.bolts) drawShots(sh, p => { const q = clip(p[0], p[1], p[2]); return [q[0], q[1], -.3]; }, tone === 'rival' ? sc * S.rivalUnit : sc, w, h, d, tone === 'rival' ? rivalHue() : tone);
     if (S.sparks.length) drawSparks(S, clip, uScale);
-    drawBars(S.foes.concat(S.bars), clip, uScale);
+    drawBars(S.foes.concat(S.bars), clip, uScale); drawNotes(S.notes, clip, w, h, d);
   }
   const leaning = (l, c, s) => {                               // a ship whose side towards l (x ahead, y left; radians) is up, then turned to its heading
     const t = Math.hypot(l.x, l.y) || 1e-9, ex = -l.y / t, ey = l.x / t, C = Math.cos(t), S = Math.sin(t), D = 1 - C;      // e: that side in scene axes (nose = +y, left = -x)
@@ -361,7 +361,7 @@ window.FlightStage = (function () {
       const Q = GEM.P.map(([x, y, z], i) => { const w = 1 + .28 * Math.abs(Math.sin(i * 7.1 + 50 * g.seed)), Y = y * d - z * e, Z = y * e + z * d; return [w * (x * c - Y * s), w * (x * s + Y * c), w * Z]; });
       for (const f of GEM.F) {
         const [A, B, D] = f.map(i => Q[i]), u = [0, 1, 2].map(k => B[k] - A[k]), v = [0, 1, 2].map(k => D[k] - A[k]); let N = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; const l = (N[0] * A[0] + N[1] * A[1] + N[2] * A[2] < 0 ? -1 : 1) * Math.hypot(...N); N = N.map(x => x / l);
-        if (N[2] <= 0) continue; for (const q of [A, B, D]) { const [x, y] = clip(g.x + g.k * q[0], g.y + g.k * q[1], -1 + g.k * q[2]); V.push(x, y, (1 - g.k * q[2]) * dp, ...N, flash); }
+        if (N[2] <= 0) continue; for (const q of [A, B, D]) { const [x, y] = clip(g.x + g.k * q[0], g.y + g.k * q[1], g.z + g.k * q[2]); V.push(x, y, (-g.z - g.k * q[2]) * dp, ...N, flash); }
       }
     }
     if (!gemProg) { gemBuf = gl.createBuffer(); gemProg = compile('attribute vec3 aAt; attribute vec3 aNor; attribute float aFlash; varying vec3 vNor; varying float vFlash; void main() { vNor = aNor; vFlash = aFlash; gl_Position = vec4(aAt, 1.0); }',
@@ -371,6 +371,30 @@ window.FlightStage = (function () {
     gl.useProgram(gemProg); gl.uniform3f(loc(gemProg, 'uLight'), LIGHT[0] / LL, LIGHT[1] / LL, LIGHT[2] / LL); gl.bindBuffer(gl.ARRAY_BUFFER, gemBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(V), gl.DYNAMIC_DRAW);
     const at = ['aAt', 'aNor', 'aFlash'].map(n => gl.getAttribLocation(gemProg, n)); at.forEach((l, k) => { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, k < 2 ? 3 : 1, gl.FLOAT, false, 28, k * 12); });
     gl.drawArrays(gl.TRIANGLES, 0, V.length / 7); at.forEach(l => gl.disableVertexAttribArray(l));
+  }
+  // The numbers of the gems that were just picked up: a small gem and the number, light red, moving up and fading as added light.
+  let noteProg = null, noteBuf = null, noteTex = null;
+  function noteStrip() {                                       // the ten figures and a cut gem in a row, 64 pixels each, in white
+    const c = document.createElement('canvas'); c.width = 1024; c.height = 64; const q = c.getContext('2d'); q.fillStyle = '#fff'; q.textAlign = 'center'; q.textBaseline = 'middle'; q.font = '600 68px "IBM Plex Sans", sans-serif';
+    for (let i = 0; i < 10; i++) q.fillText(i, 32 + 64 * i, 36);
+    const P = [[14, 10], [50, 10], [60, 26], [32, 58], [4, 26]], M = [[22, 26], [42, 26]]; q.translate(640, 0); q.beginPath(); P.forEach(p => q.lineTo(...p)); q.closePath(); q.fill();
+    q.globalCompositeOperation = 'destination-out'; q.lineWidth = 3; q.beginPath(); for (const L of [[P[4], P[2]], [P[0], M[0], P[3]], [P[1], M[1], P[3]], [[32, 10], M[0]], [[32, 10], M[1]]]) L.forEach((p, i) => i ? q.lineTo(...p) : q.moveTo(...p)); q.stroke();
+    const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return t;
+  }
+  function drawNotes(list, clip, w, h, d) {
+    if (!list || !list.length) return; const V = [], one = Math.max(.015 * w, 17 * d);
+    for (const o of list) {
+      const T = [10, ...String(o.n).split('').map(Number)], [x0, y0] = clip(o.x, o.y, 0), y = y0 + 2 * o.rise;
+      T.forEach((f, i) => {
+        const e = one * o.size * (i ? 1 : .67), x = x0 + (i - (T.length - 1) / 2) * .73 * one * 2 / w, a = e / w, b = e / h;
+        for (const [p, q] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) V.push(x + (2 * p - 1) * a, y + (2 * q - 1) * b, (f + .02 + .96 * p) / 16, 1 - q, o.fade);
+      });
+    }
+    if (!noteProg) { noteTex = noteStrip(); noteBuf = gl.createBuffer(); noteProg = compile('attribute vec2 aAt; attribute vec3 aUv; varying vec3 vUv; void main() { vUv = aUv; gl_Position = vec4(aAt, 0.0, 1.0); }', 'precision mediump float; varying vec3 vUv; uniform sampler2D uPic; void main() { gl_FragColor = vec4(1.0, 0.5, 0.5, texture2D(uPic, vUv.xy).a * vUv.z); }'); }
+    gl.useProgram(noteProg); gl.uniform1i(loc(noteProg, 'uPic'), 0); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, noteTex); gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+    gl.bindBuffer(gl.ARRAY_BUFFER, noteBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(V), gl.DYNAMIC_DRAW); const at = ['aAt', 'aUv'].map(n => gl.getAttribLocation(noteProg, n)); at.forEach((l, k) => { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 2 + k, gl.FLOAT, false, 20, k * 8); });
+    gl.drawArrays(gl.TRIANGLES, 0, V.length / 5); at.forEach(l => gl.disableVertexAttribArray(l)); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.bindTexture(gl.TEXTURE_2D, atlasTex);
   }
   let barProg = null, barBuf = null;
   function drawBars(list, clip, uScale) {                      // the shield left, under every alien that was hit

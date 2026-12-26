@@ -1,5 +1,5 @@
 // Brings the test flight over from the Starblast Ship Studio: node sync-flight.js ../starblast-ship-studio
-// flight.js, aliens.js, pods.js, duel.js and arms.js are copied as they are. The Studio draws a flight with the 3D view of its page, so stage.js is put together here from the pieces of that view a flight needs.
+// flight.js, aliens.js, pods.js, duel.js, arms.js and gems.js are copied as they are. The Studio draws a flight with the 3D view of its page, so stage.js is put together here from the pieces of that view a flight needs.
 const fs = require('fs');
 const path = require('path');
 
@@ -37,7 +37,7 @@ function stage(html) {
 }
 function main(studio) {
   const read = f => fs.readFileSync(path.join(studio, f), 'utf8');
-  for (const f of ['flight.js', 'aliens.js', 'pods.js', 'duel.js', 'arms.js']) fs.writeFileSync(path.join(__dirname, f), read(f));
+  for (const f of ['flight.js', 'aliens.js', 'pods.js', 'duel.js', 'arms.js', 'gems.js']) fs.writeFileSync(path.join(__dirname, f), read(f));
   fs.writeFileSync(path.join(__dirname, 'stage.js'), stage(read('index.html'))); console.log('Test flight taken over from ' + studio);
 }
 if (require.main === module) main(process.argv[2] || path.join(__dirname, '..', 'starblast-ship-studio'));

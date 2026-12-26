@@ -278,7 +278,7 @@ window.FlightStage = (function () {
   }
   // One picture of a test flight, seen straight from above by a camera that hangs `high` units over the middle of the view, as in the game.
   // items: { model, x, y, r (heading; 0 = right), k (scale), z, spin, flame, lean, rock, lit (0 .. 1: the highlight of a shield that was hit) }; shots: as from shots(), in map units (shotUnit: map units per model unit);
-  // foes: the aliens (kit, x, y, z, r, k, lean, roll, hue, glow, wide), bolts: their shots as [hue, shots] ('rival': those of the opponent in a duel, whose unit is rivalUnit); bars: the opponent, for the bar with its shield; small: the shots of the pods (unit 1);
+  // foes: the aliens (kit, x, y, z, r, k, lean, roll, hue, glow, wide), bolts: their shots as [hue, shots] ('rival': those of the opponent in a duel, whose unit is rivalUnit); bars: the opponent, for the two bars with its shield and its gems (0 to 1); small: the shots of the pods (unit 1);
   // sparks: 7 numbers each (x, y, z, radius, red, green, blue); lights: [x, y, z, power] of the hits, which light up the asteroids; dots / lines: the background
   function drawStage(S) {
     if (!gl) return;
@@ -305,7 +305,7 @@ window.FlightStage = (function () {
     if (S.small.length) drawShots(S.small, p => { const q = clip(p[0], p[1], p[2]); return [q[0], q[1], -.3]; }, sc, w, h, d);
     for (const [tone, sh] of S.bolts) drawShots(sh, p => { const q = clip(p[0], p[1], p[2]); return [q[0], q[1], -.3]; }, tone === 'rival' ? sc * S.rivalUnit : sc, w, h, d, tone === 'rival' ? rivalHue() : tone);
     if (S.sparks.length) drawSparks(S, clip, uScale);
-    drawBars(S.foes.concat(S.bars), clip, uScale); drawNotes(S.notes, clip, w, h, d);
+    drawBars(S.bars, clip, uScale, Math.min(w, h) < 500 * d); drawNotes(S.notes, clip, w, h, d);
   }
   const leaning = (l, c, s) => {                               // a ship whose side towards l (x ahead, y left; radians) is up, then turned to its heading
     const t = Math.hypot(l.x, l.y) || 1e-9, ex = -l.y / t, ey = l.x / t, C = Math.cos(t), S = Math.sin(t), D = 1 - C;      // e: that side in scene axes (nose = +y, left = -x)
@@ -397,14 +397,16 @@ window.FlightStage = (function () {
     gl.drawArrays(gl.TRIANGLES, 0, V.length / 5); at.forEach(l => gl.disableVertexAttribArray(l)); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.bindTexture(gl.TEXTURE_2D, atlasTex);
   }
   let barProg = null, barBuf = null;
-  function drawBars(list, clip, uScale) {                      // the shield left, under every alien that was hit
-    const V = [], box = (x, y, w, h, c) => { for (const [i, j] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) V.push(x + i * w, y + j * h, ...c); };
-    for (const o of list) { if (o.glow > .995) continue; const [x, y] = clip(o.x, o.y - o.wide - .8, 0), w = 2 * o.wide * uScale[0], h = .28 * uScale[1], c = hsv(o.hue / 360, .7, 1).map(q => q / 255); box(x - w / 2, y, w, h, [.16, .17, .2]); box(x - w / 2, y, w * o.glow, h, c); }
+  function drawBars(list, clip, uScale, small) {               // under the opponent in a duel, as in the game: its shield, light blue, and under it its gems, light red; larger on a small screen
+    const V = [], box = (x, y, w, h, c) => { for (const [i, j] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) V.push(x + i * w, y + j * h, ...c); }, k = small ? 1.5 : 1, w = 8.75 * k * uScale[0], h = .375 * k * uScale[1], ex = .04 * k * uScale[0], ey = .04 * k * uScale[1];
+    for (const o of list) for (const [part, down, c] of [[o.shield, 0, [.5, 1, 1, .75]], [o.gems, .5, [1, .5, .5, .75]]]) {
+      const [x, y] = clip(o.x, o.y - o.wide - 2.375 - down * k, 0); box(x - w / 2 - ex, y - h - ey, w + 2 * ex, h + 2 * ey, [.16, .17, .2, .8]); box(x - w / 2, y - h, w * Math.max(0, Math.min(1, part)), h, c);
+    }
     if (!V.length) return;
-    if (!barProg) { barProg = compile('attribute vec2 aClip; attribute vec3 aCol; varying vec3 vCol; void main() { vCol = aCol; gl_Position = vec4(aClip, 0.0, 1.0); }', 'precision mediump float; varying vec3 vCol; void main() { gl_FragColor = vec4(vCol, 1.0); }'); barBuf = gl.createBuffer(); }
-    gl.useProgram(barProg); gl.disable(gl.DEPTH_TEST); gl.bindBuffer(gl.ARRAY_BUFFER, barBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(V), gl.DYNAMIC_DRAW);
-    const at = ['aClip', 'aCol'].map(n => gl.getAttribLocation(barProg, n)); at.forEach((l, k) => { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 2 + k, gl.FLOAT, false, 20, k * 8); });
-    gl.drawArrays(gl.TRIANGLES, 0, V.length / 5); at.forEach(l => gl.disableVertexAttribArray(l)); gl.enable(gl.DEPTH_TEST);
+    if (!barProg) { barProg = compile('attribute vec2 aClip; attribute vec4 aCol; varying vec4 vCol; void main() { vCol = aCol; gl_Position = vec4(aClip, 0.0, 1.0); }', 'precision mediump float; varying vec4 vCol; void main() { gl_FragColor = vCol; }'); barBuf = gl.createBuffer(); }
+    gl.useProgram(barProg); gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); gl.bindBuffer(gl.ARRAY_BUFFER, barBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(V), gl.DYNAMIC_DRAW);
+    const at = ['aClip', 'aCol'].map(n => gl.getAttribLocation(barProg, n)); at.forEach((l, k) => { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 2 + 2 * k, gl.FLOAT, false, 24, k * 8); });
+    gl.drawArrays(gl.TRIANGLES, 0, V.length / 6); at.forEach(l => gl.disableVertexAttribArray(l)); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST);
   }
   const turnOver = (t, a) => {                                 // a rock turns about a slanted axis
     const c = Math.cos(t), s = Math.sin(t), ca = Math.cos(a), sa = Math.sin(a);

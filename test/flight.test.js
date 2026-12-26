@@ -13,8 +13,8 @@ test('the page has everything the flight of the Studio asks for', () => {
   for (const id of stand) assert.ok(!own.has(id), id + ' is there twice');
 });
 test('the page loads the scripts of the flight in the right order, and the build copies them', () => {
-  const at = ['model', 'textures', 'flight', 'aliens', 'pods', 'duel', 'stage'].map(f => html.indexOf(`<script src="${f}.js">`)); assert.ok(at.every((x, k) => x > 0 && (!k || x > at[k - 1])));
-  for (const f of ['flight', 'aliens', 'pods', 'duel', 'stage']) assert.ok(read('build.js').includes(`'${f}.js'`), f);
+  const at = ['model', 'textures', 'flight', 'aliens', 'pods', 'duel', 'arms', 'stage'].map(f => html.indexOf(`<script src="${f}.js">`)); assert.ok(at.every((x, k) => x > 0 && (!k || x > at[k - 1])));
+  for (const f of ['flight', 'aliens', 'pods', 'duel', 'arms', 'stage']) assert.ok(read('build.js').includes(`'${f}.js'`), f);
 });
 test('the stage is complete: it loads on its own and offers what the page uses', () => {
   const window = {}; vm.runInNewContext(read('stage.js'), { window, Math, Map, WeakMap, Float32Array }); for (const k of ['init', 'look', 'draw', 'dropMesh']) assert.equal(typeof window.FlightStage[k], 'function', k);

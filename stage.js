@@ -298,7 +298,7 @@ window.FlightStage = (function () {
     for (const { o, v, b } of seen) {
       if (o.rock) continue; paintHull(o.rival ? rivalHue() : hue); gl.uniform1f(loc(prog, 'uDark'), .5 * (o.lit || 0)); hullView(v); bindHull(b); gl.drawArrays(gl.TRIANGLES, 0, b.n);
     }
-    gl.uniform1f(loc(prog, 'uDark'), 0); endHulls(); drawAliens(S.foes, view); drawRocks(seen.filter(q => q.o.rock), S);
+    gl.uniform1f(loc(prog, 'uDark'), 0); endHulls(); drawAliens(S.foes, view); drawGems(S.gems, clip, uScale, dp); drawRocks(seen.filter(q => q.o.rock), S);
     for (const { o, v, b } of seen) if (o.lit > .02) drawShell(b, v, o.lit, o.rival ? rivalHue() : hue);
     for (const { o, v, b } of seen) if (o.flame > .02) drawFlames(b, v, o.flame, .85, o.rival ? rivalHue() : hue);
     if (S.shots.length) drawShots(S.shots, p => { const q = clip(p[0], p[1], p[2]); return [q[0], q[1], -.3]; }, sc * S.shotUnit, w, h, d);
@@ -346,6 +346,31 @@ window.FlightStage = (function () {
       [b.pos, b.nor, b.uv].forEach((x, k) => { gl.bindBuffer(gl.ARRAY_BUFFER, x); gl.vertexAttribPointer(at[k], k < 2 ? 3 : 2, gl.FLOAT, false, 0, 0); }); gl.drawArrays(gl.TRIANGLES, 0, b.n);
     });
     at.forEach(l => gl.disableVertexAttribArray(l)); gl.bindTexture(gl.TEXTURE_2D, atlasTex);
+  }
+  // Gems: red stones of twenty facets that turn slowly, lit like the ships, with a hot edge where a facet faces away and now and then a flash; their soft halo is among the sparks.
+  let gemProg = null, gemBuf = null; const GEM = (() => {
+    const p = (1 + Math.sqrt(5)) / 2, V = []; for (const a of [-1, 1]) for (const b of [-p, p]) V.push([a, b, 0], [0, a, b], [b, 0, a]);
+    const n = Math.hypot(1, p), P = V.map(v => v.map(x => x / n)), near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < 1.1, F = [];
+    for (let i = 0; i < 12; i++) for (let j = i + 1; j < 12; j++) for (let k = j + 1; k < 12; k++) if (near(P[i], P[j]) && near(P[j], P[k]) && near(P[i], P[k])) F.push([i, j, k]);
+    return { P, F };
+  })();
+  function drawGems(list, clip, uScale, dp) {
+    if (!list || !list.length) return; const V = [];
+    for (const g of list) {
+      const a = g.turn, b = 9 * g.seed, c = Math.cos(a), s = Math.sin(a), d = Math.cos(b), e = Math.sin(b), flash = Math.pow(Math.max(0, Math.sin(a * 2.3 + 40 * g.seed)), 24);
+      const Q = GEM.P.map(([x, y, z], i) => { const w = 1 + .28 * Math.abs(Math.sin(i * 7.1 + 50 * g.seed)), Y = y * d - z * e, Z = y * e + z * d; return [w * (x * c - Y * s), w * (x * s + Y * c), w * Z]; });
+      for (const f of GEM.F) {
+        const [A, B, D] = f.map(i => Q[i]), u = [0, 1, 2].map(k => B[k] - A[k]), v = [0, 1, 2].map(k => D[k] - A[k]); let N = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; const l = (N[0] * A[0] + N[1] * A[1] + N[2] * A[2] < 0 ? -1 : 1) * Math.hypot(...N); N = N.map(x => x / l);
+        if (N[2] <= 0) continue; for (const q of [A, B, D]) { const [x, y] = clip(g.x + g.k * q[0], g.y + g.k * q[1], -1 + g.k * q[2]); V.push(x, y, (1 - g.k * q[2]) * dp, ...N, flash); }
+      }
+    }
+    if (!gemProg) { gemBuf = gl.createBuffer(); gemProg = compile('attribute vec3 aAt; attribute vec3 aNor; attribute float aFlash; varying vec3 vNor; varying float vFlash; void main() { vNor = aNor; vFlash = aFlash; gl_Position = vec4(aAt, 1.0); }',
+      `precision mediump float; varying vec3 vNor; varying float vFlash; uniform vec3 uLight;
+      void main() { vec3 n = normalize(vNor); float sun = max(dot(n, uLight), 0.0), shine = pow(max(dot(n, normalize(uLight + vec3(0.0, 0.0, 1.0))), 0.0), 18.0), edge = pow(1.0 - n.z, 2.0);
+        gl_FragColor = vec4(vec3(0.26, 0.0, 0.02) + vec3(0.66, 0.03, 0.06) * sun + vec3(0.5, 0.12, 0.17) * edge + vec3(1.0, 0.75, 0.75) * (shine * 0.8 + vFlash * 0.45), 1.0); }`); }
+    gl.useProgram(gemProg); gl.uniform3f(loc(gemProg, 'uLight'), LIGHT[0] / LL, LIGHT[1] / LL, LIGHT[2] / LL); gl.bindBuffer(gl.ARRAY_BUFFER, gemBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(V), gl.DYNAMIC_DRAW);
+    const at = ['aAt', 'aNor', 'aFlash'].map(n => gl.getAttribLocation(gemProg, n)); at.forEach((l, k) => { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, k < 2 ? 3 : 1, gl.FLOAT, false, 28, k * 12); });
+    gl.drawArrays(gl.TRIANGLES, 0, V.length / 7); at.forEach(l => gl.disableVertexAttribArray(l));
   }
   let barProg = null, barBuf = null;
   function drawBars(list, clip, uScale) {                      // the shield left, under every alien that was hit

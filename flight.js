@@ -536,7 +536,7 @@ if (typeof document !== 'undefined') window.StudioFlight = (function () {
   const squeeze = on => { if (F) { F.u.launch = on; if (on) F.tap = true; } };          // (a tap may be over before the next tick: it counts all the same)
   function launch() {                                          // as in the game one weapon holds up all of them until it is loaded again
     if (F.tick < F.armAt) return; F.armWait = C.TICK / W.TYPES[arm].rate; F.armAt = F.tick + F.armWait;
-    F.arms.push(W.make(arm, F.s, F.hull.reach, F.armId++)); if (F.arms.length > W.MOST) F.arms.shift(); if (F.arms.length === 1) { armModels(); armBox(); }
+    F.arms.push(W.make(arm, F.s, F.armId++)); if (F.arms.length > W.MOST) F.arms.shift(); if (F.arms.length === 1) { armModels(); armBox(); }
   }
   const targets = () => (F.duel ? (F.duel.down ? [] : [{ ...shape(F.duel), vx: F.duel.s.vx, vy: F.duel.s.vy }]) : F.foes.map(a => ({ ...A.body(a), vx: a.vx, vy: a.vy })));
   function weapons() {                                         // one tick of all that are out. Your own weapons pass through your ship and do not hurt it (an estimate)
@@ -674,7 +674,7 @@ if (typeof document !== 'undefined') window.StudioFlight = (function () {
     if (!F.down) for (const p of F.pods) items.push({ model: StudioPods.model(p.type), x: p.x - p.vx * (1 - m), y: p.y - p.vy * (1 - m), z: p.z, r: p.r, k: StudioPods.model(p.type).unit });
     for (const w of F.arms) {
       const model = StudioArms.model(w.type), still = w.t.still, o = { model, x: w.x - w.vx * (1 - m), y: w.y - w.vy * (1 - m), z: still ? -w.t.wide : -1, r: w.r, k: Math.max(.001, model.unit * W.grown(w)) };
-      if (still) { const q = W.rock(w); Object.assign(o, { r: q.r, lean: q.lean, lit: W.light(w, calm.matches) }); } else Object.assign(o, { roll: 2 * Math.PI * w.age / 180, flame: .9 + .1 * Math.random() }); items.push(o);
+      if (still) { const q = W.rock(w); Object.assign(o, { r: q.r, lean: q.lean }); } else Object.assign(o, { roll: 2 * Math.PI * w.age / 180, flame: .9 + .1 * Math.random() }); items.push(o);
     }
     const span = (c, r, q) => [Math.floor((c - r) / q), Math.floor((c + r) / q)];
     const [x0, x1] = span(cam.x, wide + 6, 10), [y0, y1] = span(cam.y, half + 6, 10);
